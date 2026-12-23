@@ -1,3 +1,4 @@
+import json
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -38,6 +39,7 @@ from app.services.admin_analytics_service import (
     fetch_window_analytics,
     run_isolation_simulation,
 )
+from app.services.chain_detail_service import fetch_laundering_chain_detail
 from app.services.admin_ops_service import (
     action_loan_atomic,
     delete_user_atomic,
@@ -75,6 +77,14 @@ async def freeze_account(
     return await freeze_or_unfreeze_account(db, account_id, str(admin["id"]))
 
 
+def _json_text(val: Any) -> str | None:
+    if val is None:
+        return None
+    if isinstance(val, str):
+        return val
+    return json.dumps(val, default=str)
+
+
 @router.get("/audit-trail")
 async def get_audit_trail(db: AsyncSession = Depends(get_db)) -> list[dict[str, Any]]:
     rows = (
@@ -86,8 +96,8 @@ async def get_audit_trail(db: AsyncSession = Depends(get_db)) -> list[dict[str, 
             "entity_type": r.entity_type,
             "entity_id": r.entity_id,
             "action": r.action,
-            "old_value": r.old_value,
-            "new_value": r.new_value,
+            "old_value": _json_text(r.old_value),
+            "new_value": _json_text(r.new_value),
             "chain_hash": r.chain_hash,
             "changed_by": r.changed_by,
             "timestamp": r.timestamp.isoformat() if r.timestamp else None,
@@ -298,6 +308,15 @@ async def get_dbms_concepts(db: AsyncSession = Depends(get_db)) -> dict[str, Any
 @router.get("/laundering-rings")
 async def get_laundering_rings(db: AsyncSession = Depends(get_db)) -> list[dict[str, Any]]:
     return await fetch_laundering_rings(db)
+
+
+@router.get("/laundering-rings/{tx_id}")
+async def get_laundering_chain_detail(
+    tx_id: str,
+    path: str | None = None,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    return await fetch_laundering_chain_detail(db, tx_id, path)
 
 
 @router.post("/point-in-time")
@@ -531,8 +550,8 @@ async def get_user_detail(user_id: str, db: AsyncSession = Depends(get_db)) -> d
         ).scalars().all()
         audit_entries = [
             {
-                "id": a.id, "action": a.action, "old_value": a.old_value,
-                "new_value": a.new_value, "timestamp": a.timestamp.isoformat() if a.timestamp else None,
+                "id": a.id, "action": a.action, "old_value": _json_text(a.old_value),
+                "new_value": _json_text(a.new_value), "timestamp": a.timestamp.isoformat() if a.timestamp else None,
             }
             for a in audits
         ]

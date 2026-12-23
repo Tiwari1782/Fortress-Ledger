@@ -1,7 +1,9 @@
 import { motion } from "framer-motion";
 import { Network } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 export default function LaunderingRingsPanel({ launderingRings, fadeUp }) {
+  const navigate = useNavigate();
   return (
     <motion.div
       initial="hidden"
@@ -34,10 +36,24 @@ export default function LaunderingRingsPanel({ launderingRings, fadeUp }) {
           launderingRings.map((ring, i) => {
             const pathStr = ring.path || "SYSTEM_NODE";
             const nodes = pathStr.split("->");
+            const openChainDetail = () => {
+              const query = ring.path ? `?path=${encodeURIComponent(ring.path)}` : "";
+              navigate(`/admin/chain/${ring.tx_id}${query}`);
+            };
             return (
               <div
                 key={i}
-                className="p-4 bg-[var(--bg-base)] border border-[var(--border-default)] rounded-2xl hover:border-[var(--brand-primary)] hover:shadow-[0_0_15px_rgba(5,150,105,0.1)] transition-all duration-300"
+                role="button"
+                tabIndex={0}
+                onClick={openChainDetail}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    openChainDetail();
+                  }
+                }}
+                title="Click to inspect full transfer path"
+                className="p-4 bg-[var(--bg-base)] border border-[var(--border-default)] rounded-2xl cursor-pointer hover:border-[var(--brand-primary)] hover:shadow-[0_0_15px_rgba(5,150,105,0.1)] transition-all duration-300"
               >
                 <div className="flex justify-between items-center mb-4">
                   <span className="inline-flex items-center gap-1.5 text-rose-500 font-bold uppercase tracking-wider text-[10px] bg-rose-500/10 px-2 py-0.5 rounded">

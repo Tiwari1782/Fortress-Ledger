@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import ForceGraph2D from 'react-force-graph-2d';
 import { Network, ShieldAlert, Activity, Zap, Play, Radio, SlidersHorizontal, Skull } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { io } from 'socket.io-client';
 
 const initialAccounts = Array.from({ length: 7 }).map((_, i) => ({
   id: `ACC-0${i + 1}`,
@@ -87,53 +86,64 @@ export default function LockMatrix() {
   useEffect(() => {
     if (!isLiveMode) return;
 
-    // Connect to Express backend (send HttpOnly auth cookie)
-    const socket = io(import.meta.env.VITE_API_URL || 'http://localhost:5000', {
-      withCredentials: true
-    });
+    const base = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '');
+    const wsUrl = `${base.replace(/^http/i, 'ws')}/ws`;
+    const ws = new WebSocket(wsUrl);
     addLog(`[SYSTEM] Live WebSocket Telemetry ACTIVE. Awaiting backend traffic...`, 'success');
 
-    socket.on('matrix_lock_request', (data) => {
-        const { txId, senderId, receiverId } = data;
-        const senderStr = `ACC-${senderId}`;
-        const receiverStr = `ACC-${receiverId}`;
-        
-        setGraphData(prev => {
-            let newNodes = [...prev.nodes];
-            let newLinks = [...prev.links];
+    ws.onmessage = (evt) => {
+        let payload;
+        try {
+            payload = JSON.parse(evt.data);
+        } catch {
+            return;
+        }
+        const { event, data } = payload || {};
+        if (event === 'matrix_lock_request' && data) {
+            const { txId, senderId, receiverId } = data;
+            const senderStr = `ACC-${senderId}`;
+            const receiverStr = `ACC-${receiverId}`;
 
-            // Auto-spawn accounts if they aren't pre-rendered
-            if (!newNodes.find(n => n.id === senderStr)) newNodes.push({ id: senderStr, group: 'account', val: 5 });
-            if (!newNodes.find(n => n.id === receiverStr)) newNodes.push({ id: receiverStr, group: 'account', val: 5 });
-
-            newNodes.push({ id: txId, group: 'transaction', val: 4 });
-
-            // DRAW EXCLUSIVE LOCKS (YELLOW) For actual transfers!
-            newLinks.push({ source: txId, target: senderStr, reqType: 'exclusive', color: '#eab308' }); 
-            newLinks.push({ source: txId, target: receiverStr, reqType: 'exclusive', color: '#eab308' });
-
-            return { nodes: newNodes, links: newLinks };
-        });
-
-        addLog(`[LIVE] ${txId} securing EXCLUSIVE locks on ${senderStr} & ${receiverStr}`, 'info');
-
-        // Purge visually after 3.5 seconds
-        setTimeout(() => {
             setGraphData(prev => {
-                const filteredNodes = prev.nodes.filter(n => n.id !== txId);
-                const filteredLinks = prev.links.filter(l => l.source.id !== txId && l.source !== txId);
-                return { nodes: filteredNodes, links: filteredLinks };
-            });
-            addLog(`[LIVE] ${txId} COMMIT OK. Locks released.`, 'success');
-        }, 3500);
-    });
+                let newNodes = [...prev.nodes];
+                let newLinks = [...prev.links];
 
-    socket.on('matrix_deadlock', () => {
-         triggerDeadlock(true); // Pass true to indicate it's a real backend deadlock
-    });
+                // Auto-spawn accounts if they aren't pre-rendered
+                if (!newNodes.find(n => n.id === senderStr)) newNodes.push({ id: senderStr, group: 'account', val: 5 });
+                if (!newNodes.find(n => n.id === receiverStr)) newNodes.push({ id: receiverStr, group: 'account', val: 5 });
+
+                newNodes.push({ id: txId, group: 'transaction', val: 4 });
+
+                // DRAW EXCLUSIVE LOCKS (YELLOW) For actual transfers!
+                newLinks.push({ source: txId, target: senderStr, reqType: 'exclusive', color: '#eab308' });
+                newLinks.push({ source: txId, target: receiverStr, reqType: 'exclusive', color: '#eab308' });
+
+                return { nodes: newNodes, links: newLinks };
+            });
+
+            addLog(`[LIVE] ${txId} securing EXCLUSIVE locks on ${senderStr} & ${receiverStr}`, 'info');
+
+            // Purge visually after 3.5 seconds
+            setTimeout(() => {
+                setGraphData(prev => {
+                    const filteredNodes = prev.nodes.filter(n => n.id !== txId);
+                    const filteredLinks = prev.links.filter(l => l.source.id !== txId && l.source !== txId);
+                    return { nodes: filteredNodes, links: filteredLinks };
+                });
+                addLog(`[LIVE] ${txId} COMMIT OK. Locks released.`, 'success');
+            }, 3500);
+        } else if (event === 'matrix_deadlock') {
+            triggerDeadlock(true); // Pass true to indicate it's a real backend deadlock
+        }
+    };
 
     return () => {
-        socket.disconnect();
+        ws.onmessage = null;
+        if (ws.readyState === WebSocket.OPEN) {
+            ws.close();
+        } else if (ws.readyState === WebSocket.CONNECTING) {
+            ws.onopen = () => ws.close();
+        }
         addLog(`[SYSTEM] WebSocket Disconnected.`, 'info');
     };
   }, [isLiveMode, addLog]);

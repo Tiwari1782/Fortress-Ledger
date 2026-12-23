@@ -8,12 +8,28 @@ export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const navigate = useNavigate();
 
-    // Check local storage on load to persist UI state (Token is in http-only cookie)
+    // Check local storage on load and verify the HttpOnly cookie session via /auth/me
     useEffect(() => {
         const storedUser = localStorage.getItem('fortress_user');
         if (storedUser) {
-            setUser(JSON.parse(storedUser));
+            try {
+                setUser(JSON.parse(storedUser));
+            } catch {
+                localStorage.removeItem('fortress_user');
+            }
         }
+        api.get('/auth/me')
+            .then((res) => {
+                if (res.data?.email && res.data?.role) {
+                    const userData = { email: res.data.email, role: res.data.role };
+                    setUser(userData);
+                    localStorage.setItem('fortress_user', JSON.stringify(userData));
+                }
+            })
+            .catch(() => {
+                setUser(null);
+                localStorage.removeItem('fortress_user');
+            });
     }, []);
 
     const login = async (email, password) => {

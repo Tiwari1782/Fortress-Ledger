@@ -52,11 +52,17 @@ Updated after every phase.
 - **Phase 2.6 — Real-time Authenticated WebSockets (pushed on `phase-2/fastapi-migration`, frontend NOT switched yet):**
   - Added `app/services/ws_manager.py` and `app/api/v1/ws.py` (`/ws`) checking `Origin` and `HttpOnly` JWT cookie on connect, isolating `transfer_received` per owner-verified account room, restricting `matrix_lock_request` to admins, broadcasting `DEFCON_ACTIVATED` to all logged-in clients, and handling `ping`/`pong`, `logout`, and token expiry.
   - Verified: **33/34** pytest passed in the full run (`task-646`), then fixed hash-chain trigger + re-ran `test_step2_5_audit_and_backup.py` (**1/1 passed**, `task-658`), **0 skipped**; Node `phase1_security.test.js` **5/5 passed**; `npm --prefix client run build` **passed (4.41s)**.
+  - **Full suite re-run on `8c68294`:** **34/34 pytest passed** (0 skipped, live Neon test branch + live Node parity on `:5001`/`fortress_ledger_test`), Node `phase1_security.test.js` **5/5 passed**, `npm --prefix client run build` **passed (7.01s)**.
+  - **Neon dev DB updated:** Applied migration `0002_audit_triggers_and_chain` (`head`), expanded `seed_data.py`/`seed.py` and re-seeded both test and dev DBs: **152 users** (2 admins, 150 customers — 75 suspicious / 50% across 5 AML typologies), **150 accounts**, **1,377 transactions**, **60 loans**, **55 scheduled transfers**, **55 spatial fraud logs**, **60 fraud summaries**, **75 monthly statements**, **1,679 `audit_logs`**, **0 Decimal balance mismatches**, **65 fraud labels** saved to `evals/datasets/seeded_fraud_labels.json` (outside DB).
+  - **Live browser bug fixes:** Installed & pinned `websockets==17.4` in `backend/requirements.txt` (uvicorn previously lacked a WS library); added `_json_text(...)` in `backend/app/api/v1/admin.py` to serialize JSONB `old_value`/`new_value` as strings on `/audit-trail` and `/users/{id}` (fixes React crash rendering objects inside `<span>`); smoothed `CONNECTING` WebSocket cleanup in `SocketContext.jsx` and `LockMatrix.jsx` for React 19 StrictMode.
+- **Phase 2.7 — Minimal frontend switch (branch `phase-2/step-2-7-frontend-switch`, UNCOMMITTED pending browser test):**
+  - Added `client/.env.example` (`VITE_API_URL=http://localhost:8000`).
+  - Updated `client/src/api/axios.js`, `AuthContext.jsx` (verifies cookie session via `GET /api/auth/me` on mount), `SocketContext.jsx` (native `WebSocket` to `/ws` with reconnect backoff + clean logout), and `LockMatrix.jsx` (native `WebSocket` to `/ws`).
+  - Removed all `socket.io` and `localhost:5000` references from `client/src/`; `server/` kept in place; React UI unchanged.
+  - Verified `npm --prefix client run build` **passed (15.63s)** and HTTP smoke checks (`GET /health` → `200`, `GET /` → `200`).
 
 ## Pending
-- **Step 2.7:** Minimal frontend switch (`VITE_API_URL`, `/api/auth/me`, native `WebSocket`).
-- Apply Alembic `0002` to Neon `dev` DB once approved.
-- **Live testing is still pending:** full end-to-end login, transfer, and Socket.IO flows against a running MySQL database.
+- **Browser E2E testing of Step 2.7 (BLOCKED — not committed yet):** Chrome DevTools remote debugging is not enabled (`DevToolsActivePort` missing), so interactive browser verification of customer/admin screens, live WS notifications, lockdown, lock matrix, PDF export, and backup download could not run.
 - **Password rotation is still pending:** owner must rotate the DB password and `admin@fortress.com` password (still in git history) and run the read-only admin account check.
 - Approval of oversized frontend file split proposal (`Admin.jsx`, `Landing.jsx`, `AdminUserDetail.jsx`, `Dashboard.jsx`, `LockMatrix.jsx`).
 - **Phase 2:** FastAPI + PostgreSQL migration (side-by-side `backend/`).
