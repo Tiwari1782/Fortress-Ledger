@@ -1,7 +1,10 @@
 import asyncio
+import os
 from logging.config import fileConfig
+from urllib.parse import urlparse
 
 from alembic import context
+from dotenv import dotenv_values
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -17,6 +20,16 @@ target_metadata = Base.metadata
 
 
 def get_migration_url() -> str:
+    if os.getenv("ALEMBIC_USE_TEST_DB") == "1":
+        env = dotenv_values(".env")
+        main_url = (env.get("DATABASE_URL") or "").strip()
+        test_url = (env.get("TEST_DATABASE_URL") or "").strip()
+        if not test_url:
+            raise RuntimeError("TEST_DATABASE_URL is required when ALEMBIC_USE_TEST_DB=1")
+        if urlparse(test_url).hostname == urlparse(main_url).hostname:
+            raise RuntimeError("TEST_DATABASE_URL must point to a different branch than DATABASE_URL")
+        return normalize_asyncpg_url(test_url)
+
     settings = get_settings()
     raw = settings.direct_database_url or settings.database_url
     return normalize_asyncpg_url(raw)

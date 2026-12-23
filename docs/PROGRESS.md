@@ -16,10 +16,12 @@ Updated after every phase.
   - Created `backend/` skeleton on Python 3.11.9 with pinned dependencies, Pydantic config, structured logging, unified error JSON, rate limits, and `/health`.
 - **Phase 2.2 — Async SQLAlchemy & Alembic baseline (committed `ffc2ee5`):**
   - Enabled `pgcrypto` (1.4) and `vector` (0.8.7) on Neon PostgreSQL 18.7; created 10 tables; verified Alembic `upgrade head` → `downgrade base` → `upgrade head`.
-- **Phase 2.3 — Auth & RBAC (committed locally on `phase-2/fastapi-migration`):**
+- **Phase 2.3 — Auth & RBAC (strict test-branch + live Node parity verified locally):**
   - Ported `/api/auth/{register,login,logout}` + new `/api/auth/me`, bcrypt `$2a$`/`$2b$` compatibility, `HttpOnly`/`SameSite=strict`/1h cookie, `10/15min` auth rate limit, and `/health` rate-limit exemption.
-  - Verified: `pytest` **20/20 passed (0 skipped)** including live Neon round-trip (`USERS_COUNT=0 ACCOUNTS_COUNT=0` after cleanup) + Node `phase1_security.test.js` **5/5 passed**.
-  - Noted honestly: live tests ran against the empty dev Neon `DATABASE_URL` (no separate `TEST_DATABASE_URL` branch configured yet), and live side-by-side HTTP parity against a running Node `:5000` / MySQL server was not executed in this environment.
+  - Added strict `require_separate_test_db_url()` guard (fails if `TEST_DATABASE_URL` is missing or same host as `DATABASE_URL`); added `ALEMBIC_USE_TEST_DB=1` support in `alembic/env.py` and applied migrations to the separate Neon test branch (`TEST_BRANCH_UPGRADE_EXIT=0`).
+  - Added live side-by-side HTTP parity suite (`backend/tests/test_step2_3_parity.py`) comparing FastAPI (Neon test branch) against the running old Node server (`:5001`, separate MySQL `fortress_ledger_test` DB).
+  - Verified: `pytest` **22/22 passed (0 skipped)**, Node `phase1_security.test.js` **5/5 passed**, `npm --prefix client run build` **passed (4.94s)**.
+  - Correction noted: earlier `4e15d09` ran live tests against `DATABASE_URL` before `TEST_DATABASE_URL` was saved and without live Node parity; now properly verified against both separate test databases.
 
 ## Pending
 - **Step 2.4:** Banking & ledger core (preserving every function from `bankingController.js` & `profileController.js`).

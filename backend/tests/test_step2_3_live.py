@@ -1,14 +1,14 @@
-"""Live Step 2.3 Auth & RBAC integration tests against Neon PostgreSQL.
+"""Live Step 2.3 Auth & RBAC integration tests against the Neon TEST branch.
 
-Runs all HTTP requests and DB assertions inside a single asyncio event loop
-(httpx.ASGITransport) so asyncpg pooled connections stay on one loop. Cleans
-up all synthetic test rows in a finally block.
+Strictly requires TEST_DATABASE_URL pointing to a DIFFERENT host/branch than
+DATABASE_URL. Fails immediately if missing or pointing to the same branch.
 """
 
 import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from urllib.parse import urlparse
 
 import bcrypt
 import httpx
@@ -31,16 +31,23 @@ from app.main import create_app
 from app.models.core import Account, User
 
 
-def _resolve_live_db_url() -> str:
+def require_separate_test_db_url() -> str:
+    """Return TEST_DATABASE_URL only if set and on a different host than DATABASE_URL."""
     env = dotenv_values(".env")
-    # Prefer dedicated TEST_DATABASE_URL if present; otherwise use empty dev DATABASE_URL.
-    return (env.get("TEST_DATABASE_URL") or env.get("DATABASE_URL") or "").strip()
+    main_url = (env.get("DATABASE_URL") or "").strip()
+    test_url = (env.get("TEST_DATABASE_URL") or "").strip()
+
+    assert test_url, "TEST_DATABASE_URL is missing in backend/.env. Refusing to run live tests."
+    assert main_url, "DATABASE_URL is missing in backend/.env; cannot verify branch separation."
+    assert test_url != main_url, "TEST_DATABASE_URL must differ from DATABASE_URL."
+    assert urlparse(test_url).hostname != urlparse(main_url).hostname, (
+        "TEST_DATABASE_URL points to the SAME host/branch as DATABASE_URL. Aborting!"
+    )
+    return test_url
 
 
 async def _run_live_roundtrip() -> None:
-    db_url = _resolve_live_db_url()
-    assert db_url, "DATABASE_URL (or TEST_DATABASE_URL) must be set in backend/.env"
-
+    db_url = require_separate_test_db_url()
     env = dotenv_values(".env")
     assert env.get("JWT_SECRET"), "JWT_SECRET must be set in backend/.env"
 
@@ -76,7 +83,7 @@ async def _run_live_roundtrip() -> None:
             assert res_reg.status_code == 201
             assert res_reg.json() == {"message": "User registered successfully"}
 
-            # 2. Verify DB rows directly.
+            # 2. Verify DB rows directly on TEST branch.
             async with session_factory() as session:
                 user = (await session.execute(select(User).where(User.email == email_cust))).scalar_one()
                 acc = (await session.execute(select(Account).where(Account.user_id == user.id))).scalar_one()

@@ -273,3 +273,36 @@ def test_auth_rate_limit_blocks_11th_attempt_and_health_is_exempt():
 
     # /health must remain exempt from rate limits even after auth is throttled.
     assert client.get("/health").status_code == 200
+
+
+def test_require_separate_test_db_url_rejects_missing_or_same_branch(monkeypatch):
+    from tests import test_step2_3_live
+
+    monkeypatch.setattr(
+        test_step2_3_live,
+        "dotenv_values",
+        lambda _p: {"DATABASE_URL": "postgresql+asyncpg://u:p@main.neon.tech/neondb"},
+    )
+    with pytest.raises(AssertionError, match="missing"):
+        test_step2_3_live.require_separate_test_db_url()
+
+    monkeypatch.setattr(
+        test_step2_3_live,
+        "dotenv_values",
+        lambda _p: {
+            "DATABASE_URL": "postgresql+asyncpg://u:p@main.neon.tech/neondb",
+            "TEST_DATABASE_URL": "postgresql+asyncpg://u:p@main.neon.tech/neondb",
+        },
+    )
+    with pytest.raises(AssertionError, match="differ|SAME"):
+        test_step2_3_live.require_separate_test_db_url()
+
+    monkeypatch.setattr(
+        test_step2_3_live,
+        "dotenv_values",
+        lambda _p: {
+            "DATABASE_URL": "postgresql+asyncpg://u:p@main.neon.tech/neondb",
+            "TEST_DATABASE_URL": "postgresql+asyncpg://u:p@test.neon.tech/neondb",
+        },
+    )
+    assert "test.neon.tech" in test_step2_3_live.require_separate_test_db_url()
