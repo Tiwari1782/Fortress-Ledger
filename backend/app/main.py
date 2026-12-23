@@ -1,4 +1,6 @@
+import asyncio
 import time
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request, Response
@@ -11,17 +13,36 @@ from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.rate_limit import limiter
+from app.workers.scheduled_worker import run_scheduled_transfer_loop
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(settings.app_env)
 
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        task: asyncio.Task | None = None
+        if settings.enable_background_worker and settings.app_env != "test":
+            task = asyncio.create_task(
+                run_scheduled_transfer_loop(settings.scheduled_worker_interval_seconds)
+            )
+        try:
+            yield
+        finally:
+            if task is not None:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+
     app = FastAPI(
         title="LedgerSentinel API",
         version="0.1.0",
         docs_url="/docs" if settings.app_env != "production" else None,
         redoc_url=None,
+        lifespan=lifespan,
     )
     app.state.limiter = limiter
     app.state.started_at = time.monotonic()

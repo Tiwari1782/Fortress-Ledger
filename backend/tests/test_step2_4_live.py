@@ -171,7 +171,7 @@ async def _run_live_banking() -> None:
             assert res_loan.status_code == 200
             assert res_loan.json()["status"] == "DENIED"
 
-            # 9. Scheduled transfer + worker execution (advances by DAY, not MINUTE)
+            # 9. Scheduled transfer + CONCURRENT double-worker test (executes ONLY ONCE, advances by DAY)
             res_sc = await client.post(
                 "/api/banking/scheduled",
                 json={"receiver_account_no": a2_no, "amount": 25, "interval_days": 7},
@@ -183,9 +183,18 @@ async def _run_live_banking() -> None:
                 ).scalar_one()
                 sc.next_execution = datetime.now(timezone.utc) - timedelta(minutes=1)
                 await session.commit()
-                outcome = await process_due_scheduled_transfers(session)
-                assert outcome["processed"] == 1
-                await session.refresh(sc)
+
+            async def run_worker_once():
+                async with session_factory() as s:
+                    return await process_due_scheduled_transfers(s)
+
+            w1, w2 = await asyncio.gather(run_worker_once(), run_worker_once())
+            assert w1["processed"] + w2["processed"] == 1, f"Expected exactly 1 execution, got {w1} and {w2}"
+
+            async with session_factory() as session:
+                sc = (
+                    await session.execute(select(ScheduledTransfer).where(ScheduledTransfer.sender_id == a1_id))
+                ).scalar_one()
                 delta_days = (sc.next_execution - datetime.now(timezone.utc)).total_seconds() / 86400
                 assert delta_days > 6.5
 

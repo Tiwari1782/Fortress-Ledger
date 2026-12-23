@@ -35,7 +35,8 @@ Updated after every phase.
     3. Loan underwriting restores `sp_request_loan` heuristic scoring instead of Node's hardcoded `score: 750`.
     4. Global lockdown reads persistent `system_state` table instead of process memory.
   - **Concurrency bug caught & fixed:** live 6-way parallel transfer test caught SQLAlchemy returning a stale pre-lock `Account` balance from the identity map; fixed by selecting only `Account.id` before acquiring `SELECT ... FOR UPDATE` with `execution_options(populate_existing=True)`.
-  - Verified: all **27** pytest tests passed (including live `TEST_DATABASE_URL` concurrency: 3/6 `$250` transfers succeeded against `$825`, `$75 + $1,425 = $1,500`, and live Node parity on `:5001`/`fortress_ledger_test`), Node `phase1_security.test.js` **5/5 passed**, `npm --prefix client run build` **passed (8.58s)**.
+  - **Scheduled transfer worker added (pre-Step 2.5 check):** added `backend/app/workers/scheduled_worker.py` wired into FastAPI `lifespan` (disabled when `APP_ENV=test`) with `SELECT ... FOR UPDATE SKIP LOCKED` + immediate `next_execution` advance so each due transfer executes only once under concurrent workers.
+  - Verified in one single run: **27/27 pytest tests passed, 0 skipped** (including live `TEST_DATABASE_URL` concurrency, double-worker once-only execution, and live Node parity on `:5001`/`fortress_ledger_test`), Node `phase1_security.test.js` **5/5 passed**.
 
 ## Pending
 - **Step 2.5:** Admin & security APIs (all 21 routes from `adminController.js`).

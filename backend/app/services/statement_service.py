@@ -182,43 +182,69 @@ async def evaluate_and_create_loan(
 
 
 async def process_due_scheduled_transfers(db: AsyncSession) -> dict[str, int]:
-    """Replaces MySQL evt_process_scheduled_transfers (fixes MINUTE -> DAY)."""
-    now = datetime.now(timezone.utc)
-    due_rows = (
-        await db.execute(
-            select(ScheduledTransfer).where(
-                and_(
-                    ScheduledTransfer.status == "ACTIVE",
-                    ScheduledTransfer.next_execution <= now,
-                )
-            )
-        )
-    ).scalars().all()
+    """Replaces MySQL evt_process_scheduled_transfers (fixes MINUTE -> DAY).
 
+    Uses SELECT ... FOR UPDATE SKIP LOCKED so concurrent workers cannot
+    execute the same due scheduled transfer twice.
+    """
+    now = datetime.now(timezone.utc)
     processed = 0
     paused = 0
-    for sched in due_rows:
+
+    while True:
+        sched = (
+            await db.execute(
+                select(ScheduledTransfer)
+                .where(
+                    and_(
+                        ScheduledTransfer.status == "ACTIVE",
+                        ScheduledTransfer.next_execution <= now,
+                    )
+                )
+                .order_by(ScheduledTransfer.next_execution.asc(), ScheduledTransfer.id.asc())
+                .limit(1)
+                .with_for_update(skip_locked=True)
+            )
+        ).scalar_one_or_none()
+        if sched is None:
+            break
+
+        sched_id = sched.id
+        sender_id = sched.sender_id
+        receiver_account = sched.receiver_account
+        amount = sched.amount
+        interval_days = sched.interval_days
+
+        # Advance next_execution immediately while holding the row lock so no
+        # sibling worker can re-claim this row even after transfer commits.
         sender_acc = (
-            await db.execute(select(Account).where(Account.id == sched.sender_id))
+            await db.execute(select(Account).where(Account.id == sender_id))
         ).scalar_one_or_none()
         if sender_acc is None:
             sched.status = "PAUSED"
-            paused += 1
             await db.commit()
+            paused += 1
             continue
+
+        sched.next_execution = now + timedelta(days=interval_days)
         try:
             await execute_atomic_transfer(
                 db=db,
                 user_id=sender_acc.user_id,
-                receiver_account_no=sched.receiver_account,
-                amount=sched.amount,
+                receiver_account_no=receiver_account,
+                amount=amount,
             )
-            sched.next_execution = now + timedelta(days=sched.interval_days)
-            await db.commit()
             processed += 1
         except Exception:
             await db.rollback()
-            sched.status = "PAUSED"
+            row = (
+                await db.execute(
+                    select(ScheduledTransfer).where(ScheduledTransfer.id == sched_id)
+                )
+            ).scalar_one_or_none()
+            if row is not None:
+                row.status = "PAUSED"
             await db.commit()
             paused += 1
+
     return {"processed": processed, "paused": paused}

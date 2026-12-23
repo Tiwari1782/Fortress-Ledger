@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     llm_model: str = ""
     embedding_model: str = ""
 
+    # Background scheduled-transfer worker (disabled automatically in tests).
+    enable_background_worker: bool = True
+    scheduled_worker_interval_seconds: int = 60
+
     @field_validator("jwt_secret")
     @classmethod
     def warn_short_jwt_secret(cls, value: str) -> str:
