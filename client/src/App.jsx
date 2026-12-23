@@ -13,6 +13,7 @@ import Dashboard from './pages/Dashboard';
 import Profile from './pages/Profile';
 import Admin from './pages/Admin';
 import AdminUserDetail from './pages/AdminUserDetail';
+import AdminChainDetail from './pages/AdminChainDetail';
 import NotFound from './pages/NotFound';
 
 // Import Components
@@ -111,6 +112,14 @@ export default function App() {
                     element={
                       <ProtectedRoute requireAdmin={true}>
                         <AdminUserDetail />
+                      </ProtectedRoute>
+                    } 
+                  />
+                  <Route 
+                    path="/admin/chain/:txId" 
+                    element={
+                      <ProtectedRoute requireAdmin={true}>
+                        <AdminChainDetail />
                       </ProtectedRoute>
                     } 
                   />

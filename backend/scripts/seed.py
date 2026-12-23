@@ -26,7 +26,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.database import build_async_engine
 from app.models.core import (
     Account,
+    FraudSummary,
     Loan,
+    MonthlyStatement,
     ScheduledTransfer,
     SpatialFraudLog,
     Transaction,
@@ -138,6 +140,8 @@ async def run_seed(target: str, reset: bool) -> None:
             session.add_all([Loan(**ln) for ln in bundle["loans"]])
             session.add_all([ScheduledTransfer(**st) for st in bundle["scheduled_transfers"]])
             session.add_all([SpatialFraudLog(**sf) for sf in bundle["spatial_fraud_logs"]])
+            session.add_all([FraudSummary(**fs) for fs in bundle["fraud_summary"]])
+            session.add_all([MonthlyStatement(**ms) for ms in bundle["monthly_statements"]])
             await session.commit()
 
             after = await _fetch_counts(session)

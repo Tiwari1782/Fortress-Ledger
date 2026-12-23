@@ -1,7 +1,7 @@
 {
   "version": "v1",
   "description": "Synthetic fraud ground-truth labels for seeded dev/test data (eval-only, NOT in DB).",
-  "case_count": 20,
+  "case_count": 65,
   "cases": [
     {
       "case_id": "FRAUD-RING-01",
@@ -12,9 +12,9 @@
         "FL1000000003"
       ],
       "transaction_ids": [
-        "fea82e3a-b544-41cb-9541-0a9d090aaa93",
-        "57d9cbb0-309e-47ba-90e6-56e592715f6e",
-        "afb28b3d-38ec-4b4d-b69f-5eabb9ff2c29"
+        "a90d75ad-cc8f-46ce-b69f-627cfae45d7c",
+        "4bb49889-f900-4224-8510-31c0e0354d75",
+        "ae4d8a19-e2c2-4a24-a6e9-a80e6b579789"
       ],
       "expected_risk": "HIGH"
     },
@@ -27,9 +27,9 @@
         "FL1000000006"
       ],
       "transaction_ids": [
-        "79c9c839-c8ef-4377-a368-84f588ddd880",
-        "5bc677ca-abff-4286-b0cf-9d73e8121ef0",
-        "2b843ef3-d86d-455d-8cd9-916481df62f4"
+        "4de81d1e-dfa0-4c17-8db9-69afb366ffd1",
+        "e8c35a79-504e-44ac-be21-6c79b8b791b0",
+        "479fb5f3-d3b6-4150-8205-e16a581ab26c"
       ],
       "expected_risk": "HIGH"
     },
@@ -42,9 +42,9 @@
         "FL1000000009"
       ],
       "transaction_ids": [
-        "8ee9581a-e061-465f-a859-6f8cd73418fe",
-        "7885187d-18fc-43b7-8b35-6e9a2e5eeb6a",
-        "b9a5d4d0-4237-41f1-bdac-dc5e20c0f275"
+        "eba2a67c-9c43-4e67-871d-5bfce67410de",
+        "72397201-6768-4c42-b346-89992598bc54",
+        "8b5f74aa-e338-4d52-b483-a23ba4d546e1"
       ],
       "expected_risk": "HIGH"
     },
@@ -57,9 +57,24 @@
         "FL1000000012"
       ],
       "transaction_ids": [
-        "e9a1c6d5-c34e-4baf-8f1c-b2ccceef9fa8",
-        "e64b9b37-ae01-4122-b269-921c2edd9141",
-        "38e59b27-16dc-4a6e-a789-077055ec024a"
+        "a6ebe702-9e41-4884-89d0-c0fc9fd60922",
+        "e33ea976-5862-4813-b28d-750671305648",
+        "678daf97-a614-406a-8814-84cdcfd42949"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-RING-05",
+      "typology": "LAUNDERING_RING",
+      "accounts": [
+        "FL1000000013",
+        "FL1000000014",
+        "FL1000000015"
+      ],
+      "transaction_ids": [
+        "4d3129b3-e187-4e93-b281-f976c680a2e5",
+        "55a15414-8995-4dd1-8976-e09f15936f42",
+        "bd740fe0-b808-4e14-b9a0-113763d69dd8"
       ],
       "expected_risk": "HIGH"
     },
@@ -67,13 +82,13 @@
       "case_id": "FRAUD-STRUCT-01",
       "typology": "STRUCTURING",
       "accounts": [
-        "FL1000000013",
-        "FL1000000029"
+        "FL1000000016",
+        "FL1000000081"
       ],
       "transaction_ids": [
-        "df162ec3-be84-4aa2-b92c-04da5af3da5a",
-        "e3082ddc-c9c0-4b7d-aba4-170b4e9d23e9",
-        "95e7f614-42b4-4281-9f26-946654d1332a"
+        "fdeebaa1-853d-4090-a041-e7ede13f8740",
+        "17c305fc-36b7-4e27-88af-7f108a713a73",
+        "85764472-4fef-463f-8d41-d66082fce908"
       ],
       "expected_risk": "HIGH"
     },
@@ -81,13 +96,13 @@
       "case_id": "FRAUD-STRUCT-02",
       "typology": "STRUCTURING",
       "accounts": [
-        "FL1000000014",
-        "FL1000000030"
+        "FL1000000017",
+        "FL1000000082"
       ],
       "transaction_ids": [
-        "1e26ed31-d9e9-4758-b6b9-04364b46ef33",
-        "a267d32f-ddcb-44bc-8dbd-c5da787515b9",
-        "9ee339ff-f1bd-4598-948f-664a9565257b"
+        "28f78d49-a2bc-491e-81cd-c9a45738b277",
+        "cbede473-e3eb-47c1-8723-e11e05fef7bc",
+        "3dc8719c-4239-450b-97ae-50f08a39068b"
       ],
       "expected_risk": "HIGH"
     },
@@ -95,13 +110,13 @@
       "case_id": "FRAUD-STRUCT-03",
       "typology": "STRUCTURING",
       "accounts": [
-        "FL1000000015",
-        "FL1000000031"
+        "FL1000000018",
+        "FL1000000083"
       ],
       "transaction_ids": [
-        "31cd9f6e-e3b1-4d36-b8e3-6397123b31cf",
-        "ae423568-de14-453b-9eac-41d9801f4909",
-        "69c165ae-4c61-4ae8-87a3-7f1061b512ed"
+        "b9fc829f-4dcf-4615-862f-3461d50cf57e",
+        "1c45eba3-8159-4ce5-bca9-10286c3912ef",
+        "5f7b8b00-d772-4330-8f58-9a93bb63721d"
       ],
       "expected_risk": "HIGH"
     },
@@ -109,13 +124,167 @@
       "case_id": "FRAUD-STRUCT-04",
       "typology": "STRUCTURING",
       "accounts": [
-        "FL1000000016",
-        "FL1000000032"
+        "FL1000000019",
+        "FL1000000084"
       ],
       "transaction_ids": [
-        "26996aab-daaf-4529-9eef-f82a0dd70158",
-        "57b936b0-3346-4332-be0a-824e232a5e82",
-        "e4917f7d-91c4-4efc-bcb8-96bb68c0cbef"
+        "5abec3fa-81eb-4abb-a082-62df427f6635",
+        "a6a5790a-c1ad-498a-8c38-38a51fb235c4",
+        "4c472ded-72e0-4bb4-9fef-9a77f0fbdb65"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-STRUCT-05",
+      "typology": "STRUCTURING",
+      "accounts": [
+        "FL1000000020",
+        "FL1000000085"
+      ],
+      "transaction_ids": [
+        "740173c1-0155-4a51-bca2-c581928b1e4b",
+        "ce2de105-3c70-4fca-bba2-a5f156c76990",
+        "90cafac3-94e3-452b-bd2f-1be9beea002a"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-STRUCT-06",
+      "typology": "STRUCTURING",
+      "accounts": [
+        "FL1000000021",
+        "FL1000000086"
+      ],
+      "transaction_ids": [
+        "a0b3da83-f002-4577-a4f3-64d5b6f31d02",
+        "9875e4da-d830-4ffe-8885-9ae5aa5f8dfc",
+        "48d75165-4c98-4a1b-99af-b1d13bdccce0"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-STRUCT-07",
+      "typology": "STRUCTURING",
+      "accounts": [
+        "FL1000000022",
+        "FL1000000087"
+      ],
+      "transaction_ids": [
+        "b700b3c5-d0a9-4840-88e7-f2f6aabb6cac",
+        "b6dfb4a6-23d5-4be0-ac24-9f3092a0c677",
+        "3f64e5ee-bccd-4b8c-8508-df9160aeb372"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-STRUCT-08",
+      "typology": "STRUCTURING",
+      "accounts": [
+        "FL1000000023",
+        "FL1000000088"
+      ],
+      "transaction_ids": [
+        "95162359-8436-4fc7-93ed-c74f1af026df",
+        "5c7c0778-c74f-454f-92a5-d216314b4d36",
+        "b62e110a-2584-4385-9915-bb1c744da236"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-STRUCT-09",
+      "typology": "STRUCTURING",
+      "accounts": [
+        "FL1000000024",
+        "FL1000000089"
+      ],
+      "transaction_ids": [
+        "14fa7d50-697c-4d7d-9414-7d036cfa28cf",
+        "e3755867-6cc5-4071-8feb-ecad179d9ae3",
+        "7237cf5b-36fc-4c46-b9eb-b8bb214bd473"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-STRUCT-10",
+      "typology": "STRUCTURING",
+      "accounts": [
+        "FL1000000025",
+        "FL1000000090"
+      ],
+      "transaction_ids": [
+        "86b8afef-ad44-4c48-9e8a-10da13fc927f",
+        "84d99451-8f18-4e72-9696-dc6c671adde5",
+        "43816e47-df3c-4c8a-a510-76d6c7610e83"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-STRUCT-11",
+      "typology": "STRUCTURING",
+      "accounts": [
+        "FL1000000026",
+        "FL1000000091"
+      ],
+      "transaction_ids": [
+        "6c65659d-a2ef-4e21-bfb3-25689594eea8",
+        "ee585967-b063-496a-b0a9-1477ff1b654d",
+        "f92862a9-bb51-4d74-bd52-903ff2a45575"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-STRUCT-12",
+      "typology": "STRUCTURING",
+      "accounts": [
+        "FL1000000027",
+        "FL1000000092"
+      ],
+      "transaction_ids": [
+        "24f3df14-29b0-4062-92e5-55126abb6c41",
+        "b60df6a3-7c19-4515-a08b-326a817b2f21",
+        "b45bbad3-f7d0-4ea0-a11f-632b752caa97"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-STRUCT-13",
+      "typology": "STRUCTURING",
+      "accounts": [
+        "FL1000000028",
+        "FL1000000093"
+      ],
+      "transaction_ids": [
+        "1e390f21-8775-4abf-9cff-5f1e83601fb5",
+        "792dd499-7497-475c-b66f-bdddb1c8d50a",
+        "f1ae8af9-2826-4561-bf1a-61d70858f527"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-STRUCT-14",
+      "typology": "STRUCTURING",
+      "accounts": [
+        "FL1000000029",
+        "FL1000000094"
+      ],
+      "transaction_ids": [
+        "f3aa972b-ebf4-4b9d-9e8c-8bbf8f1c5f8c",
+        "689b4fb2-da31-4fd7-9a02-78a61e6773d7",
+        "925f2cc6-5e9d-4f8a-9ef1-1a271c3efda4"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-STRUCT-15",
+      "typology": "STRUCTURING",
+      "accounts": [
+        "FL1000000030",
+        "FL1000000095"
+      ],
+      "transaction_ids": [
+        "273ef6f4-85d4-4f0f-8a4f-ee3b4a229ba5",
+        "fdb37e45-4e0f-49b9-9f18-7c021e245a97",
+        "7c659dc9-4b42-4bba-8da2-73ed5fdc9844"
       ],
       "expected_risk": "HIGH"
     },
@@ -123,21 +292,21 @@
       "case_id": "FRAUD-VEL-01",
       "typology": "RAPID_TRANSFERS",
       "accounts": [
-        "FL1000000017"
+        "FL1000000031"
       ],
       "transaction_ids": [
-        "24aa5685-7523-46ce-bc95-0bbae8184f34",
-        "2e2bdc6c-b736-4c4f-9cc5-d97550fe8199",
-        "55273407-7cd2-492f-94b0-0f62c768b07f",
-        "503be788-2d44-4af8-bc94-76b1a18b5d15",
-        "73b9c2ac-0134-476b-8ed9-fa95a26e865b",
-        "c606ddc4-c2dd-401d-b59a-15334605ec0e",
-        "288f3435-c3b5-44db-9387-03c92b29bf36",
-        "c79ddb62-c379-44c1-8903-94ea7d54ec82",
-        "6f07b60f-9d4e-4b5d-a120-bfba1689e0b8",
-        "6dd49c96-6744-4b9e-aded-cba5a22c3d4f",
-        "0131ff3b-6221-4670-ba36-e788f71fb9a6",
-        "bb0c7919-330c-4ff5-88a5-fa0d09a85dc5"
+        "2463463c-2493-46b4-8a8c-536607298d47",
+        "0c746518-6bf8-43df-96f1-9d54c8a6a005",
+        "e39940dd-4e1f-49be-a4ed-c295efd37a6d",
+        "d1b22e3c-2ede-4487-b730-58be48924bd6",
+        "1f50e1aa-0088-413a-bd21-94cbbd5a6112",
+        "ded44617-114b-48ca-9941-0ea38c2b678e",
+        "92b4002c-7b2e-40e1-aae6-34800b704f97",
+        "e6793a4b-73ce-4f7c-90d5-e87e4f489f45",
+        "79a8832f-6097-4a15-8806-82d3567b9583",
+        "9b0fcaa7-d56c-478f-b854-1d6ad59f2b69",
+        "81383447-2376-424f-830f-3c6921ffcf72",
+        "732e9280-c2fd-4177-b5ff-e99aa2ef0f53"
       ],
       "expected_risk": "HIGH"
     },
@@ -145,21 +314,21 @@
       "case_id": "FRAUD-VEL-02",
       "typology": "RAPID_TRANSFERS",
       "accounts": [
-        "FL1000000018"
+        "FL1000000032"
       ],
       "transaction_ids": [
-        "e45a87e8-039a-4ed5-b337-b2615f8392d5",
-        "87f1d48c-d54e-4948-81c0-c5e3527c8f50",
-        "010e4265-ad3f-4dd4-8496-26ba30c9a2be",
-        "39ec8ca1-3fb2-4f47-bbcd-6c18a06e8de5",
-        "4fe54745-5827-4e80-a082-1918b18ad67d",
-        "80daa8ca-6230-4d27-9a4b-160621019bff",
-        "10b6a662-2ac1-45ca-8e5d-8f1296b31f4a",
-        "f2ce7eeb-4c56-4b8f-8bb4-32b3d2e76deb",
-        "85319f0f-ba53-4122-b4b7-96204a73b0bf",
-        "6f04af36-567c-4d44-862c-92fd98abb2e7",
-        "2240063b-fed7-47be-afd0-d2f7e3524444",
-        "7d7c59a5-e6c1-4650-bf02-f5b057bd56c9"
+        "ddc8d27b-2623-491a-b2f6-8fe1aacefa98",
+        "ccc07446-16dd-48af-9341-5fe2ba554e35",
+        "68dd66fd-9fa3-4f4b-aa1c-d2d89ff0f466",
+        "6538bf11-e676-4b0a-bb9a-3daf6321d753",
+        "f544b28c-0bba-472a-8a7e-9cce56c890a5",
+        "bc64c7e9-716e-40b6-a3d9-de7faba23511",
+        "ddaf2233-16a9-4518-a55a-c92f47020de0",
+        "926e402e-0659-4f83-b50b-9ff82a65bae3",
+        "b518174f-c587-4243-8bd1-0fdca14ed649",
+        "1fb026cc-a529-4f56-8fa0-9a4c4f10aae3",
+        "3142e0c7-15cc-461a-8f31-bf2ea4d78f64",
+        "93acceb8-8ab5-4799-9e63-638cf485e944"
       ],
       "expected_risk": "HIGH"
     },
@@ -167,21 +336,21 @@
       "case_id": "FRAUD-VEL-03",
       "typology": "RAPID_TRANSFERS",
       "accounts": [
-        "FL1000000019"
+        "FL1000000033"
       ],
       "transaction_ids": [
-        "2a35ce30-303c-404b-8007-93365bf7dda1",
-        "cfdfc6f9-eb0f-427c-a82a-3879f2b5a7ea",
-        "396d1ffb-3a79-4efa-84e5-5bd56744acd4",
-        "3610901c-2196-43b5-bc21-109bba27bc64",
-        "812faa38-96f6-4c09-859c-1ba0bbec721d",
-        "b60b4f87-5dd8-4ffc-9f87-8b322b429596",
-        "600c9c71-0990-4647-8ac8-d87ea689d07f",
-        "c5709e30-417b-4634-a3ec-152ce0653245",
-        "980b6853-0c70-41eb-9f85-c2dd88e44a48",
-        "1bad52a8-a976-4c4d-8c47-2187fea35d37",
-        "0c5921f8-050d-4bfe-960b-f603a750350e",
-        "71be94c3-6ab1-4db6-9da4-66feb0937085"
+        "91fb8925-f511-4438-8d89-2cedc1f31143",
+        "79d05e2b-c024-4b51-b07c-3f638591a818",
+        "1ecae0c0-04c7-4b2a-a598-e5c280acefb5",
+        "2e03a9cc-8827-40b5-afa9-9c7ea8835c66",
+        "c968e8ee-4663-41a1-84db-73f3f65e52fd",
+        "b4a35c95-d466-4984-becb-1bd634afa2e1",
+        "71b905c8-945d-41a5-a33d-6982d6c34b19",
+        "9b5ad674-8896-44b2-8e92-605915ab7cd2",
+        "0b840c50-96c1-4183-a6dc-39895207c6cc",
+        "05f4949b-ef10-46cc-9caa-59947dd12d57",
+        "6a394607-2e35-45c8-afe0-5fa257076494",
+        "513ff9a9-8724-41ca-9c11-eb1306289878"
       ],
       "expected_risk": "HIGH"
     },
@@ -189,21 +358,263 @@
       "case_id": "FRAUD-VEL-04",
       "typology": "RAPID_TRANSFERS",
       "accounts": [
-        "FL1000000020"
+        "FL1000000034"
       ],
       "transaction_ids": [
-        "40b374f8-8c1a-42c7-9fa3-ed1f61584f88",
-        "349b5089-2733-4670-b3ad-a2ba797209c0",
-        "0261c87a-a15c-459a-af8c-a888b1f81ad9",
-        "19d9d0b5-a962-4996-abbe-3b5a4d15f7d8",
-        "9f6facc1-451d-48fe-8532-fc74a9987bdf",
-        "6b382a0a-231d-460b-b362-cd559b0ada0b",
-        "82f73861-1adb-48cf-a60c-1638d4a5a81e",
-        "485f7888-1e23-4a4b-9e21-741fb8011026",
-        "7f6bd3c6-1b34-4937-88e6-09391d2fed2a",
-        "c72850c1-3322-468b-9be7-8aec32da81f0",
-        "f91e5fcd-85ec-4729-94dd-1b56435391b2",
-        "68e5c8cd-b414-4e4a-9ba0-c3e033a0daa7"
+        "1d59598c-174d-4b87-81d6-676a61cb78c3",
+        "2b0c456b-8ab2-4bf4-996d-edc0fad34352",
+        "416c0562-2ec3-4411-a4df-6dcc490ccf97",
+        "4e8a10cb-277b-41ea-96f1-e5cbc4af9dc9",
+        "2b501ad7-adb9-4a81-a843-44a1f3c1114d",
+        "5346405c-f60c-4dd3-9d4e-42f20f14f86c",
+        "0ef9f903-b69a-4eac-86f4-b0ee2e740569",
+        "51ee3cc8-1947-4d1a-a3d3-16c14c4b52aa",
+        "52ffeff5-e49c-4edd-a9ae-c17b24784b7d",
+        "d3e6dc21-f10b-494d-a021-a15b4207fb51",
+        "33daefc1-0d47-426d-9ef7-a52ee645bb00",
+        "9606006a-98d5-4b7e-808b-d6313d57ee27"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-VEL-05",
+      "typology": "RAPID_TRANSFERS",
+      "accounts": [
+        "FL1000000035"
+      ],
+      "transaction_ids": [
+        "c09ca132-8235-40f9-be33-e68f3c8aae87",
+        "1d75f901-f309-406e-a292-8cdc8121c051",
+        "76feacd6-517e-4f4a-8f85-93c344f00717",
+        "7bf2aa06-10c1-4e9c-a836-29ce8d9957fa",
+        "3bd66a06-a22f-4331-a851-83410766699f",
+        "44e7a702-04c4-4757-a2db-1ce3e9ea8b10",
+        "acd32f62-960f-49fc-b6a6-46ee8dd7e052",
+        "8e014eb3-c352-4ba4-bf0e-924b19fc8579",
+        "4dfb1b6e-2025-4194-8903-cc1da6cc0a57",
+        "157b0495-722b-44aa-a820-802591788bdd",
+        "3415c076-801c-4617-a2c3-b917d8a5aa52",
+        "5f90ee57-2472-4a76-b7c9-0c89c86aed73"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-VEL-06",
+      "typology": "RAPID_TRANSFERS",
+      "accounts": [
+        "FL1000000036"
+      ],
+      "transaction_ids": [
+        "c832b3f0-2b0e-43fd-bc3d-31388a5a4272",
+        "6c7b0a77-f3de-4bc2-899b-ef4b3ec2e72a",
+        "73a55d2e-8e1e-4525-a957-967af61b2bfd",
+        "76f36fc7-d009-4b2a-8041-9afc0ab2e2ca",
+        "4a0c408d-9ee8-47fa-9451-b59ff60b9881",
+        "002394e2-2ad9-4682-b8da-5a79a72edd5f",
+        "7b708f15-ebfb-497a-aefa-4d760f67a174",
+        "d6e8aad3-403a-423a-990d-dc7345f72e6c",
+        "59f6864d-ffce-40b3-a151-bd93ae1455f4",
+        "95ccfda2-3677-4e04-a1d8-507bd7aa0f83",
+        "0ba4e32b-4804-444c-82a4-e22ed7371450",
+        "90261d4c-88ba-435e-bd3b-17eb29529420"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-VEL-07",
+      "typology": "RAPID_TRANSFERS",
+      "accounts": [
+        "FL1000000037"
+      ],
+      "transaction_ids": [
+        "6532b3ae-16f7-41ac-8cf6-a29711e74656",
+        "23c01eb1-d49b-462d-9f7b-6b19b2cc4372",
+        "478a943a-ffb2-4fe1-8e75-69bcb99e6f7b",
+        "9c4624d3-35fa-46fe-ae95-1719e0d6e969",
+        "517c5dec-cd53-4417-b519-4ab9813be64b",
+        "57b6f1aa-f206-4a1c-ae9e-2bbfe2495790",
+        "c0b08dd0-fac9-45b6-82e8-8605a29a7e5f",
+        "3ef527fe-45e4-407a-b3e5-550db52f5f46",
+        "57750d0f-5256-4276-bba7-5385a98afcb0",
+        "9979ba46-f580-4b59-b5b5-68d735eb728f",
+        "b11cc20e-e9fd-4972-8410-5bd15415c636",
+        "00862f9e-ec19-4606-a57d-4eb4223bd9be"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-VEL-08",
+      "typology": "RAPID_TRANSFERS",
+      "accounts": [
+        "FL1000000038"
+      ],
+      "transaction_ids": [
+        "e6c51969-0118-41cf-b9fd-cd339bd972ca",
+        "69c50d69-2c6c-4b5a-ac36-7cb90273be68",
+        "b40b7288-b24d-4a35-a530-4b878e484bc0",
+        "89c2fba5-648d-44c0-8330-ec147d2d93e8",
+        "a62b3d30-e070-4db9-898c-d5fb14c62aba",
+        "07ec2d32-89e4-4c28-93d8-8e04a6b96653",
+        "abeed5b2-d0e9-45d4-9503-72a8e47f9c7e",
+        "5a5ddcc5-1f98-4a0d-ac18-4ef971f71add",
+        "d3d4ddd3-605a-44f5-9012-6e91f8d78cbc",
+        "2d5c1a61-6302-4daa-9ba3-a49c99ef827f",
+        "b2709103-cfd6-4161-8499-68ddd6d24227",
+        "76730495-1ff0-464c-8228-8f07fbda05ae"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-VEL-09",
+      "typology": "RAPID_TRANSFERS",
+      "accounts": [
+        "FL1000000039"
+      ],
+      "transaction_ids": [
+        "71cfd772-3167-4947-afad-f0695ed7d1a6",
+        "05106943-be3e-46f7-b8b5-95b90265a223",
+        "ebe0c8c1-ae38-4f46-87f8-6de4c227e0f2",
+        "17080bbd-3106-48ce-9b9a-289ab58dfc59",
+        "4d9d1bb1-a00f-40d4-9d0a-94dfd0f7c7b0",
+        "3bf85406-389d-4267-b7c2-5d94cef44098",
+        "5ced83b3-f7a0-4e7a-be6a-3ea7fae91634",
+        "e78dcf32-7e2a-4f73-87df-a607096b7724",
+        "3586ae6f-9b24-455c-b4fb-daf2b43c7851",
+        "d23525df-fbf8-41fe-b232-be7201d3a033",
+        "deb2d490-1c66-4dd9-a565-e779a3708c7f",
+        "7e7786aa-8015-4756-91b0-af0747003fcf"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-VEL-10",
+      "typology": "RAPID_TRANSFERS",
+      "accounts": [
+        "FL1000000040"
+      ],
+      "transaction_ids": [
+        "a8eb2ba6-319a-4d6a-8d41-cb4c2ba46308",
+        "aeb0b110-ac13-4249-90d2-2d54bd22f7fc",
+        "10bb794e-2cef-4557-90ad-07c69a5c68ad",
+        "10a71298-bef8-4d85-a0d4-c1659691f45d",
+        "91e52e86-eefe-42c3-8276-bfe1209f4ff2",
+        "85e89165-e189-4b25-ba5b-ece9db00ab4c",
+        "311d2ed4-463a-4bb6-8841-b6a8ba991da0",
+        "fdf0861e-05eb-474d-ad90-0360d900b745",
+        "886edae8-ad80-416d-b167-84b1f845846e",
+        "8f63c2bb-ae41-4155-80bf-6f6b9d4d0658",
+        "f019955f-0080-4ed9-b434-80a1e212f7e1",
+        "f16d4fe8-ac50-4475-a416-5dd16d575fd1"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-VEL-11",
+      "typology": "RAPID_TRANSFERS",
+      "accounts": [
+        "FL1000000041"
+      ],
+      "transaction_ids": [
+        "f0528803-da96-4e7d-8d46-e159a6685e80",
+        "febf4c56-d826-4496-aebb-7a1752b0147b",
+        "ae1fd957-1f28-4417-8627-3272682904ca",
+        "5c896b2a-7edd-4c17-b772-3a5a84aeffbe",
+        "e240e060-0b20-402f-824f-3f4c846af2e6",
+        "47269e7f-0c05-4009-b97b-fdd7b8a1e477",
+        "72e89652-884c-4a55-ab89-3000eb1bb47f",
+        "31d1d6cb-6450-4d3c-8152-1e6050f53bd8",
+        "9262c536-e14e-41f7-94f1-6d9255af47da",
+        "bcc9245c-fd81-4bc0-867e-c672cec3a6f4",
+        "6c7f7bef-b086-47e1-ba64-795839c2c1a2",
+        "3ffef652-eac0-42fa-930e-8618f530c98d"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-VEL-12",
+      "typology": "RAPID_TRANSFERS",
+      "accounts": [
+        "FL1000000042"
+      ],
+      "transaction_ids": [
+        "4f90f91a-5448-40de-aa1b-76e3326684ff",
+        "18c30aa9-a013-4044-a041-301d10168d65",
+        "cedcf5bf-6e94-44ab-badf-14580722ab3c",
+        "a05501d3-cc16-4b4e-97b0-18b0062667fc",
+        "401ad5cd-d72b-4154-9594-d9c6ef60250e",
+        "3d051bf4-793c-4fbf-9b9b-71f03f4574d4",
+        "0def4fd0-d51f-4e3f-973e-cc3af574175b",
+        "cb4addc6-8509-4c78-9566-0d8ed25697ad",
+        "c6978476-12aa-48cf-b18c-55813c9b3b84",
+        "c39bf6de-7043-47c3-9e9b-e9e29997496b",
+        "94350cb1-724a-43fb-a016-db34187de0c5",
+        "0f892df6-f97a-422c-95e5-9a0f1ff49f0a"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-VEL-13",
+      "typology": "RAPID_TRANSFERS",
+      "accounts": [
+        "FL1000000043"
+      ],
+      "transaction_ids": [
+        "503314b1-609c-47af-8889-360feaadcb2f",
+        "10a5b073-b180-4803-9902-5a2ce3dc8702",
+        "eb4b2c0c-0fdf-40d5-a0a6-2f9bc85b811b",
+        "4d2d3557-0e06-4416-b121-9097cd693dab",
+        "10d7a164-6e8d-4018-a04d-ac849c595e03",
+        "8f2b892b-0e48-4034-ad74-dd431a115f59",
+        "61a71114-d994-47ba-8b7f-aa4c0d5d2f64",
+        "c080aba4-9e07-409d-9888-54db66d4b394",
+        "997dcd9a-dd55-4b7d-bbad-3a0d693e5fcf",
+        "02b71c51-9fbe-4fb3-a8e3-ac9bc997f2fa",
+        "cb8fe981-76d6-482f-a248-953e7412c272",
+        "9e85e4d4-9ec6-40e0-a143-a0ad6d98567e"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-VEL-14",
+      "typology": "RAPID_TRANSFERS",
+      "accounts": [
+        "FL1000000044"
+      ],
+      "transaction_ids": [
+        "f0058f9a-a6a2-4945-96f1-1afb19ed59a5",
+        "743e5fef-06a6-4b3d-886e-0b55acffa99f",
+        "314674a6-967a-4fbb-9404-801d84681060",
+        "985d654b-0325-4820-9a49-de981ba651ed",
+        "ca1731d0-97c7-48d6-914a-9827b69aca1e",
+        "92be07c4-e784-4abe-b190-b8f4d73d52ba",
+        "419bf74e-8247-43c3-a32a-4516204054fb",
+        "b980e521-7b3c-4c10-abc7-1d7f5afaeb32",
+        "3e3f3da0-2f98-4d33-b1d2-e63f9ef01577",
+        "0f7c59ad-0b48-4935-8c09-de64233e84ac",
+        "6f93be2a-95a3-40d9-8fc9-663f20afaf9e",
+        "c11ea16b-a6d6-4330-b5b1-9be4835c3541"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-VEL-15",
+      "typology": "RAPID_TRANSFERS",
+      "accounts": [
+        "FL1000000045"
+      ],
+      "transaction_ids": [
+        "e29de722-956b-412f-8faa-08515b951652",
+        "25bc99ae-2547-48dc-8686-e2518a8864c7",
+        "57c850b0-9a73-4d2f-8f05-495e7832b59c",
+        "0211a6ca-f863-4f2d-9e6b-a4604a832ab5",
+        "ada517e3-a85d-41db-9620-ed148486b704",
+        "81d1d226-3cc5-4af3-8eac-5e90250487e4",
+        "dbd3e865-8f38-4c01-95ce-0626d1b60755",
+        "32063388-5804-450b-ac0c-32f90dfabe46",
+        "e893786d-a3fb-4609-b34b-92a2f9fc9c3f",
+        "576ff264-1182-48e7-8907-0c973385db3b",
+        "b1dd348c-79c9-4e00-aaf8-e1d530799b56",
+        "998a05a8-77a7-4ed0-bb5f-5290b11c7dff"
       ],
       "expected_risk": "HIGH"
     },
@@ -211,10 +622,10 @@
       "case_id": "FRAUD-TRAVEL-01",
       "typology": "IMPOSSIBLE_TRAVEL",
       "accounts": [
-        "FL1000000021"
+        "FL1000000046"
       ],
       "transaction_ids": [
-        "8c52d271-0a16-4e18-a90e-3e894b9c22f4"
+        "9412ba0f-da1d-4dab-94c5-f266b1420898"
       ],
       "expected_risk": "HIGH"
     },
@@ -222,10 +633,10 @@
       "case_id": "FRAUD-TRAVEL-02",
       "typology": "IMPOSSIBLE_TRAVEL",
       "accounts": [
-        "FL1000000022"
+        "FL1000000047"
       ],
       "transaction_ids": [
-        "3c088990-54a2-4051-bb0c-cad9eee13cae"
+        "298b2e78-5420-40ce-ab2f-9d474cb4a7f6"
       ],
       "expected_risk": "HIGH"
     },
@@ -233,10 +644,10 @@
       "case_id": "FRAUD-TRAVEL-03",
       "typology": "IMPOSSIBLE_TRAVEL",
       "accounts": [
-        "FL1000000023"
+        "FL1000000048"
       ],
       "transaction_ids": [
-        "92fbacf6-d5d1-4669-9c45-3357e8294a67"
+        "382afbde-7ef5-4011-8acd-1ac7e9195919"
       ],
       "expected_risk": "HIGH"
     },
@@ -244,10 +655,131 @@
       "case_id": "FRAUD-TRAVEL-04",
       "typology": "IMPOSSIBLE_TRAVEL",
       "accounts": [
-        "FL1000000024"
+        "FL1000000049"
       ],
       "transaction_ids": [
-        "13365c0c-82ff-4f2e-878f-07cf170fa87b"
+        "9fb938e0-776e-43e6-baf3-3cc5b176e71f"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-TRAVEL-05",
+      "typology": "IMPOSSIBLE_TRAVEL",
+      "accounts": [
+        "FL1000000050"
+      ],
+      "transaction_ids": [
+        "54de2c80-d08d-43df-b3dc-d264c4b27b21"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-TRAVEL-06",
+      "typology": "IMPOSSIBLE_TRAVEL",
+      "accounts": [
+        "FL1000000051"
+      ],
+      "transaction_ids": [
+        "fd68a5d7-d37a-430a-af2a-a5e8667ae277"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-TRAVEL-07",
+      "typology": "IMPOSSIBLE_TRAVEL",
+      "accounts": [
+        "FL1000000052"
+      ],
+      "transaction_ids": [
+        "1d7d0bb3-8e00-44e2-87af-3b8a5b9e75f4"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-TRAVEL-08",
+      "typology": "IMPOSSIBLE_TRAVEL",
+      "accounts": [
+        "FL1000000053"
+      ],
+      "transaction_ids": [
+        "c3f9f409-e9a7-4800-95ef-8b1ba19f2485"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-TRAVEL-09",
+      "typology": "IMPOSSIBLE_TRAVEL",
+      "accounts": [
+        "FL1000000054"
+      ],
+      "transaction_ids": [
+        "2c94df5a-48ba-45fb-b2a4-a8a432f9b771"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-TRAVEL-10",
+      "typology": "IMPOSSIBLE_TRAVEL",
+      "accounts": [
+        "FL1000000055"
+      ],
+      "transaction_ids": [
+        "8df4097b-d8f8-4018-96fe-47692c9de90a"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-TRAVEL-11",
+      "typology": "IMPOSSIBLE_TRAVEL",
+      "accounts": [
+        "FL1000000056"
+      ],
+      "transaction_ids": [
+        "e9204a24-4304-43f0-97c7-13b72d1368f3"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-TRAVEL-12",
+      "typology": "IMPOSSIBLE_TRAVEL",
+      "accounts": [
+        "FL1000000057"
+      ],
+      "transaction_ids": [
+        "c993f819-a7a5-41e8-a101-14f423226464"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-TRAVEL-13",
+      "typology": "IMPOSSIBLE_TRAVEL",
+      "accounts": [
+        "FL1000000058"
+      ],
+      "transaction_ids": [
+        "3d7a774e-74c9-43ad-8e19-392b35d21dea"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-TRAVEL-14",
+      "typology": "IMPOSSIBLE_TRAVEL",
+      "accounts": [
+        "FL1000000059"
+      ],
+      "transaction_ids": [
+        "fa2358bc-86e4-4bac-b0ef-fa1e2bde3c78"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-TRAVEL-15",
+      "typology": "IMPOSSIBLE_TRAVEL",
+      "accounts": [
+        "FL1000000060"
+      ],
+      "transaction_ids": [
+        "10bc94d3-b600-4df4-a0de-06766f082598"
       ],
       "expected_risk": "HIGH"
     },
@@ -255,14 +787,14 @@
       "case_id": "FRAUD-MULE-01",
       "typology": "MULE_ACCOUNT",
       "accounts": [
-        "FL1000000025",
-        "FL1000000048"
+        "FL1000000061",
+        "FL1000000126"
       ],
       "transaction_ids": [
-        "74eda60e-3b2d-420b-a4f3-418541822509",
-        "439db29d-4bc8-4c16-ba2f-bd74fd1935cc",
-        "d02c75f9-198d-43a4-8cd2-0e4376dae194",
-        "da2cf852-0a19-4939-9fc7-ab262cb941fc"
+        "2bfcc524-02d3-4b7e-84be-7e1c5e5ffeaa",
+        "692e33b9-e8e9-47f0-9c15-c7c553a75581",
+        "1c59b736-fd56-4b27-a833-79b8641f79aa",
+        "7a6eaaa5-6b1d-40b9-8954-fc3d210f2a8a"
       ],
       "expected_risk": "HIGH"
     },
@@ -270,14 +802,14 @@
       "case_id": "FRAUD-MULE-02",
       "typology": "MULE_ACCOUNT",
       "accounts": [
-        "FL1000000026",
-        "FL1000000049"
+        "FL1000000062",
+        "FL1000000127"
       ],
       "transaction_ids": [
-        "ad409244-cd35-46ef-9c37-07394a629c5e",
-        "1dabb10a-bd10-487c-ad0e-0597500d92a7",
-        "e3ea2d7f-c219-4845-99eb-404c1851d1cf",
-        "236dd176-da1c-46ae-8279-e2ab0bbf6334"
+        "f48138b5-6395-49c4-919a-7396be3e9a90",
+        "21433dfc-34db-4a6b-9d9e-7b6de75182a4",
+        "6ea4b405-4f4c-4f0b-b4a7-3f9dded5c017",
+        "798b2f02-aa2f-49d1-b5ad-09f5d161a381"
       ],
       "expected_risk": "HIGH"
     },
@@ -285,14 +817,14 @@
       "case_id": "FRAUD-MULE-03",
       "typology": "MULE_ACCOUNT",
       "accounts": [
-        "FL1000000027",
-        "FL1000000050"
+        "FL1000000063",
+        "FL1000000128"
       ],
       "transaction_ids": [
-        "54231dbe-2ba6-4158-a5ae-cf37a9d1a28e",
-        "f480b91e-700e-4efc-a4ff-c31a5b86ea69",
-        "bbaa574f-e0e3-45ce-84af-ecb79f2ebefc",
-        "57bcad3a-d0a1-4fe8-9f64-2a5317cba85d"
+        "f06c69d9-9339-404b-9a8c-b3d728a5e34d",
+        "80a233e3-33f6-4730-9665-df7c4f70b88b",
+        "46834cc5-757e-4b43-af51-6850b77e5f7a",
+        "24877651-fdb7-4107-81e7-cde733a2ca5f"
       ],
       "expected_risk": "HIGH"
     },
@@ -300,14 +832,179 @@
       "case_id": "FRAUD-MULE-04",
       "typology": "MULE_ACCOUNT",
       "accounts": [
-        "FL1000000028",
-        "FL1000000048"
+        "FL1000000064",
+        "FL1000000129"
       ],
       "transaction_ids": [
-        "6676cc75-6699-4af5-9d24-181c2ed087d4",
-        "d5f0fb6a-4596-4a75-b4df-b83ff659f188",
-        "7a6e43d0-d9c5-4cd9-b09d-721b62be4009",
-        "e2d903c8-a61a-4d8e-abf7-240fccc62fed"
+        "663463e9-d317-48c9-9060-573a721b7707",
+        "869e8836-3f30-4a12-8ebc-a2649ad75b94",
+        "e115d52b-91b8-4f07-a909-965454323b1c",
+        "937d6fb1-7673-4597-b5cf-f7557daf76e7"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-MULE-05",
+      "typology": "MULE_ACCOUNT",
+      "accounts": [
+        "FL1000000065",
+        "FL1000000130"
+      ],
+      "transaction_ids": [
+        "49b49625-1752-415c-bcbf-15830a0175e5",
+        "74d082c5-eb3c-4270-a188-d3d7a573dc30",
+        "b62e8f02-d7b7-4862-b347-f1d458c6b1c6",
+        "9cef5ef4-641e-4f8c-8c25-998ecad73d36"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-MULE-06",
+      "typology": "MULE_ACCOUNT",
+      "accounts": [
+        "FL1000000066",
+        "FL1000000126"
+      ],
+      "transaction_ids": [
+        "2cd51392-d98f-4e83-8f5b-294dd2cc4853",
+        "e66414db-2df8-44a8-bfc7-4cb86a40e5cc",
+        "753439c0-6e9c-42ba-bbb5-e0379e23faf9",
+        "2ef634f2-a8b9-4820-a92c-5b92627967a3"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-MULE-07",
+      "typology": "MULE_ACCOUNT",
+      "accounts": [
+        "FL1000000067",
+        "FL1000000127"
+      ],
+      "transaction_ids": [
+        "64bfc76d-1874-4d7d-9190-c53fb2d2570a",
+        "3d5cab0e-0b2d-483a-b218-9128b2da61f7",
+        "461633bc-286e-4f0a-9edb-aec4e2b2de4b",
+        "4ab946a2-89a9-4af3-a0ca-0f8ee1ef2dd3"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-MULE-08",
+      "typology": "MULE_ACCOUNT",
+      "accounts": [
+        "FL1000000068",
+        "FL1000000128"
+      ],
+      "transaction_ids": [
+        "b2b302d3-1116-4039-aa92-659baaaa077f",
+        "379e03dd-e6f8-4ac3-b8ef-d250b9fe60c6",
+        "fe0d40b4-6949-4671-be55-33bae8a2f417",
+        "fecd0ded-1f08-4855-8d85-ddf1c3094f28"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-MULE-09",
+      "typology": "MULE_ACCOUNT",
+      "accounts": [
+        "FL1000000069",
+        "FL1000000129"
+      ],
+      "transaction_ids": [
+        "1aefff21-c161-406c-9397-b5425e653990",
+        "537598d4-c78e-4272-843b-e7af8120053d",
+        "40b55023-2a32-4553-b370-8a7e68fc0e45",
+        "76509bcd-0b6d-45d7-818d-72af3516567d"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-MULE-10",
+      "typology": "MULE_ACCOUNT",
+      "accounts": [
+        "FL1000000070",
+        "FL1000000130"
+      ],
+      "transaction_ids": [
+        "b1c9d0dc-a38c-435f-92bc-f09006d6fba7",
+        "61936947-763f-46ac-bfee-b533acf59149",
+        "db13f2ec-663b-4427-bef7-110a57f9f3a7",
+        "02bfaf1c-09ab-49a3-a58c-72ee31c46ef9"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-MULE-11",
+      "typology": "MULE_ACCOUNT",
+      "accounts": [
+        "FL1000000071",
+        "FL1000000126"
+      ],
+      "transaction_ids": [
+        "eac97d37-b587-4d33-9d5b-d8b04027b283",
+        "bfa93b6e-ab98-4d93-93bd-812822f06403",
+        "1177fdd5-761b-4e11-bc19-2e6176d8cbc7",
+        "3e06f427-a832-4228-8c65-d01b1521e825"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-MULE-12",
+      "typology": "MULE_ACCOUNT",
+      "accounts": [
+        "FL1000000072",
+        "FL1000000127"
+      ],
+      "transaction_ids": [
+        "23e7cd20-700e-4842-b334-685db6ad478c",
+        "d770a46e-4775-47ab-9207-7bc478858b6d",
+        "049ffb5f-d6a7-4a06-abab-ba12294f513f",
+        "4b4d1079-2d5f-40d9-99bb-5bf09b639a38"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-MULE-13",
+      "typology": "MULE_ACCOUNT",
+      "accounts": [
+        "FL1000000073",
+        "FL1000000128"
+      ],
+      "transaction_ids": [
+        "640eb68e-bdcf-4fd4-88df-12c11fc8628d",
+        "c37a927b-abe0-4b22-93dc-a1542b1fc2ab",
+        "274b8b98-45f3-4c5a-ad68-fb4502deb2e6",
+        "3777d823-2d8d-4db8-9bab-96cc70cef646"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-MULE-14",
+      "typology": "MULE_ACCOUNT",
+      "accounts": [
+        "FL1000000074",
+        "FL1000000129"
+      ],
+      "transaction_ids": [
+        "accfb130-e487-4e77-88d1-6094b6e3b91b",
+        "b25db530-712a-48eb-b756-b0058844bc0c",
+        "cfbf3d39-a281-4fce-9624-f0550c39bd0e",
+        "b766ac85-a99c-47b3-a419-5fe485db19d7"
+      ],
+      "expected_risk": "HIGH"
+    },
+    {
+      "case_id": "FRAUD-MULE-15",
+      "typology": "MULE_ACCOUNT",
+      "accounts": [
+        "FL1000000075",
+        "FL1000000130"
+      ],
+      "transaction_ids": [
+        "63ff910d-1a50-493c-a5a2-709da8f8687b",
+        "0d6b160f-71a9-4c81-8eee-5680b0ba8fe3",
+        "c5bca449-0c75-4a17-8131-c6019923fc7a",
+        "edc72f12-33a5-4ac6-8461-994d609cfe40"
       ],
       "expected_risk": "HIGH"
     }

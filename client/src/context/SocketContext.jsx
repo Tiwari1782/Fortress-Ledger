@@ -1,9 +1,14 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { io } from 'socket.io-client';
 import { AuthContext } from './AuthContext';
+import api from '../api/axios';
 import toast from 'react-hot-toast';
 
 export const SocketContext = createContext();
+
+const getWsUrl = () => {
+    const base = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '');
+    return `${base.replace(/^http/i, 'ws')}/ws`;
+};
 
 export const SocketProvider = ({ children }) => {
     const [socket, setSocket] = useState(null);
@@ -17,43 +22,76 @@ export const SocketProvider = ({ children }) => {
             return undefined;
         }
 
-        const newSocket = io('http://localhost:5000', {
-            withCredentials: true,
-        });
+        let active = true;
+        let ws = null;
+        let reconnectTimer = null;
+        let attempt = 0;
 
-        setSocket(newSocket);
+        const connect = () => {
+            if (!active) return;
+            ws = new WebSocket(getWsUrl());
+            setSocket(ws);
 
-        // Listen for global DEFCON broadcast
-        newSocket.on('DEFCON_ACTIVATED', (data) => {
-            setIsDefconActive(data.locked);
-            if (data.locked) {
-                toast.error('DEFCON 1 ACTIVATED. SYSTEM LOCKED.', { duration: 10000 });
-            } else {
-                toast.success('DEFCON LIFTED. SYSTEM ONLINE.');
-            }
-        });
+            ws.onopen = () => {
+                attempt = 0;
+                // Join the authenticated user's account room once connected
+                api.get('/banking/balance').then((res) => {
+                    if (res.data?.account_no && ws.readyState === WebSocket.OPEN) {
+                        ws.send(JSON.stringify({ action: 'join_account', account_no: res.data.account_no }));
+                    }
+                }).catch(() => {});
+            };
 
-        // Toast listener for private transfers
-        const transferHandler = (data) => {
-            toast.success(`INCOMING TRANSFER: $${data.amount} received from ${data.sender}!`, {
-                icon: '💸',
-                style: { border: '2px solid emerald', padding: '16px', color: '#10b981', fontWeight: 'bold' }
-            });
-        };
-        newSocket.on('transfer_received', transferHandler);
-
-        // Join the authenticated user's account room once connected
-        import('../api/axios').then(({ default: api }) => {
-            api.get('/banking/balance').then(res => {
-                if (res.data.account_no) {
-                    newSocket.emit('join_account', res.data.account_no);
+            ws.onmessage = (evt) => {
+                let payload;
+                try {
+                    payload = JSON.parse(evt.data);
+                } catch {
+                    return;
                 }
-            }).catch(() => {});
-        });
+                const { event, data } = payload || {};
+                if (event === 'DEFCON_ACTIVATED') {
+                    setIsDefconActive(Boolean(data?.locked));
+                    if (data?.locked) {
+                        toast.error('DEFCON 1 ACTIVATED. SYSTEM LOCKED.', { duration: 10000 });
+                    } else {
+                        toast.success('DEFCON LIFTED. SYSTEM ONLINE.');
+                    }
+                } else if (event === 'transfer_received') {
+                    toast.success(`INCOMING TRANSFER: $${data?.amount} received from ${data?.sender}!`, {
+                        icon: '💸',
+                        style: { border: '2px solid emerald', padding: '16px', color: '#10b981', fontWeight: 'bold' }
+                    });
+                }
+            };
+
+            ws.onclose = () => {
+                if (!active) return;
+                const delay = Math.min(1000 * (2 ** attempt), 10000);
+                attempt += 1;
+                reconnectTimer = setTimeout(connect, delay);
+            };
+        };
+
+        connect();
 
         return () => {
-            newSocket.off('transfer_received', transferHandler);
-            newSocket.close();
+            active = false;
+            if (reconnectTimer) clearTimeout(reconnectTimer);
+            if (ws) {
+                try {
+                    ws.onmessage = null;
+                    ws.onclose = null;
+                    if (ws.readyState === WebSocket.OPEN) {
+                        ws.send(JSON.stringify({ action: 'logout' }));
+                        ws.close();
+                    } else if (ws.readyState === WebSocket.CONNECTING) {
+                        ws.onopen = () => ws.close();
+                    }
+                } catch {
+                    // ignore close errors during unmount
+                }
+            }
             setSocket(null);
         };
     }, [user]);
