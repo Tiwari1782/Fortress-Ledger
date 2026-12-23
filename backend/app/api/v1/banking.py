@@ -29,6 +29,7 @@ from app.services.transfer_service import (
     execute_batch_transfer,
     get_primary_account,
 )
+from app.services.ws_manager import ws_manager
 
 router = APIRouter(prefix="/api/banking", tags=["banking"])
 
@@ -146,7 +147,7 @@ async def transfer(
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    return await execute_atomic_transfer(
+    result = await execute_atomic_transfer(
         db=db,
         user_id=uuid.UUID(str(current_user["id"])),
         receiver_account_no=payload.receiver_account_no,
@@ -154,6 +155,18 @@ async def transfer(
         lat=payload.lat,
         lng=payload.lng,
     )
+    sender_acc = await get_primary_account(db, uuid.UUID(str(current_user["id"])))
+    if sender_acc is not None:
+        await ws_manager.emit_to_admins(
+            "matrix_lock_request",
+            {"txId": result["transaction_id"], "senderId": str(sender_acc.id), "receiver": payload.receiver_account_no},
+        )
+        await ws_manager.emit_to_account(
+            payload.receiver_account_no,
+            "transfer_received",
+            {"amount": str(payload.amount), "sender": sender_acc.account_no, "txId": result["transaction_id"]},
+        )
+    return result
 
 
 @router.post("/batch-transfer")

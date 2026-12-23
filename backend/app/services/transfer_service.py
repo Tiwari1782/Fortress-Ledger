@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.core import Account, SpatialFraudLog, SystemState, Transaction
@@ -151,6 +151,7 @@ async def execute_atomic_transfer(
                             ),
                         )
 
+        await db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": str(user_id)})
         sender.balance = sender.balance - amount
         receiver.balance = receiver.balance + amount
         tx = Transaction(

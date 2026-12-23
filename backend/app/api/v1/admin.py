@@ -47,6 +47,7 @@ from app.services.admin_ops_service import (
     toggle_system_lockdown,
 )
 from app.services.transfer_service import is_global_lockdown
+from app.services.ws_manager import ws_manager
 
 router = APIRouter(
     prefix="/api/admin",
@@ -167,7 +168,9 @@ async def system_lockdown(
     admin: dict = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    return await toggle_system_lockdown(db, str(admin["id"]))
+    res = await toggle_system_lockdown(db, str(admin["id"]))
+    await ws_manager.broadcast_authenticated("DEFCON_ACTIVATED", {"locked": res["lockdown"]})
+    return res
 
 
 @router.get("/fraud-summary")
@@ -191,27 +194,77 @@ async def get_fraud_summary(db: AsyncSession = Depends(get_db)) -> list[dict[str
 @router.get("/audit-chain-verify")
 async def verify_audit_chain(db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     rows = (
-        await db.execute(select(AuditLog).order_by(AuditLog.id.desc()).limit(50))
-    ).scalars().all()
-    entries = [
-        {
-            "id": r.id,
-            "entity_type": r.entity_type,
-            "action": r.action,
-            "stored_hash": (r.chain_hash[:16] + "...") if r.chain_hash else None,
-            "computed_hash": None,
-            "integrity": "NO_HASH" if r.chain_hash is None else "VALID",
-        }
-        for r in rows
-    ]
-    no_hash = sum(1 for e in entries if e["integrity"] == "NO_HASH")
-    valid = sum(1 for e in entries if e["integrity"] == "VALID")
-    status = "INTACT" if valid > 0 else "UNINITIALIZED"
+        await db.execute(
+            text(
+                """
+                SELECT
+                    a.id,
+                    a.entity_type,
+                    a.action,
+                    a.chain_hash AS stored_hash,
+                    encode(
+                        digest(
+                            convert_to(
+                                COALESCE(a.entity_id, '') ||
+                                COALESCE(a.entity_type, '') ||
+                                COALESCE(a.action, '') ||
+                                COALESCE(a.old_value::text, '') ||
+                                COALESCE(a.new_value::text, '') ||
+                                to_char(a.timestamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') ||
+                                COALESCE(prev.chain_hash, 'GENESIS_BLOCK_FORTRESS_LEDGER'),
+                                'UTF8'
+                            ),
+                            'sha256'
+                        ),
+                        'hex'
+                    ) AS computed_hash
+                FROM audit_logs a
+                LEFT JOIN LATERAL (
+                    SELECT chain_hash FROM audit_logs p
+                    WHERE p.id < a.id
+                    ORDER BY p.id DESC
+                    LIMIT 1
+                ) prev ON TRUE
+                ORDER BY a.id DESC
+                LIMIT 50
+                """
+            )
+        )
+    ).mappings().all()
+
+    entries = []
+    valid = 0
+    tampered = 0
+    no_hash = 0
+    for r in rows:
+        stored = r["stored_hash"]
+        computed = r["computed_hash"]
+        if stored is None:
+            integrity = "NO_HASH"
+            no_hash += 1
+        elif stored == computed:
+            integrity = "VALID"
+            valid += 1
+        else:
+            integrity = "TAMPERED"
+            tampered += 1
+        entries.append(
+            {
+                "id": int(r["id"]),
+                "entity_type": r["entity_type"],
+                "action": r["action"],
+                "stored_hash": (stored[:16] + "...") if stored else None,
+                "computed_hash": (computed[:16] + "...") if computed else None,
+                "integrity": integrity,
+            }
+        )
+
+    status = "COMPROMISED" if tampered > 0 else ("INTACT" if valid > 0 else "UNINITIALIZED")
     return {
         "summary": {
             "total_checked": len(entries),
             "valid": valid,
-            "tampered": 0,
+            "tampered": tampered,
             "no_hash": no_hash,
             "chain_status": status,
         },

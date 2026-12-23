@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password
@@ -40,19 +40,10 @@ async def freeze_or_unfreeze_account(
     if account is None:
         raise HTTPException(status_code=404, detail="Account not found")
 
+    await db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": admin_id})
     old_status = account.status
     new_status = "FROZEN" if old_status == "ACTIVE" else "ACTIVE"
     account.status = new_status
-    db.add(
-        AuditLog(
-            entity_type="ACCOUNT",
-            entity_id=str(account.id),
-            action="UPDATE",
-            old_value={"status": old_status},
-            new_value={"status": new_status},
-            changed_by=admin_id,
-        )
-    )
     await db.commit()
     return {"message": f"Account status updated to {new_status}"}
 
@@ -79,7 +70,7 @@ async def supply_capital_atomic(
     if account.status != "ACTIVE":
         raise HTTPException(status_code=500, detail="Target account is frozen")
 
-    old_bal = account.balance
+    await db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": admin_id})
     account.balance = account.balance + amount
     db.add(
         Transaction(
@@ -88,16 +79,6 @@ async def supply_capital_atomic(
             receiver_id=account.id,
             amount=amount,
             type="DEPOSIT",
-        )
-    )
-    db.add(
-        AuditLog(
-            entity_type="ACCOUNT",
-            entity_id=str(account.id),
-            action="UPDATE",
-            old_value={"balance": f"{old_bal:.2f}"},
-            new_value={"balance": f"{account.balance:.2f}"},
-            changed_by=admin_id,
         )
     )
     await db.commit()

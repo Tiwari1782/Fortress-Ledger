@@ -368,29 +368,87 @@ async def fetch_backup_info(db: AsyncSession) -> dict[str, Any]:
     }
 
 
+BACKUP_TABLE_ORDER = [
+    "users",
+    "accounts",
+    "transactions",
+    "audit_logs",
+    "loans",
+    "spatial_fraud_logs",
+    "scheduled_transfers",
+    "fraud_summary",
+    "monthly_statements",
+    "system_state",
+]
+
+IDENTITY_TABLES = {
+    "audit_logs",
+    "spatial_fraud_logs",
+    "scheduled_transfers",
+    "fraud_summary",
+    "monthly_statements",
+}
+
+
+def _sql_literal(value: Any) -> str:
+    if value is None:
+        return "NULL"
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, (int, Decimal)):
+        return str(value)
+    if isinstance(value, float):
+        return str(value)
+    if isinstance(value, datetime):
+        return "'" + value.isoformat().replace("'", "''") + "'::timestamptz"
+    if isinstance(value, (dict, list)):
+        return "'" + json.dumps(value).replace("'", "''") + "'::jsonb"
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 async def build_sql_backup_dump(db: AsyncSession) -> str:
-    """Safe read-only JSON-lines SQL comment/insert snapshot (no shell pg_dump needed)."""
-    tables = (
-        await db.execute(
-            text("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename")
-        )
-    ).scalars().all()
+    """Export a complete, executable PostgreSQL INSERT dump in FK dependency order."""
+    existing = set(
+        (
+            await db.execute(
+                text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+            )
+        ).scalars().all()
+    )
+    trigger_tables = ["users", "accounts", "transactions", "audit_logs"]
     lines = [
-        "-- FortressLedger / LedgerSentinel PostgreSQL Backup",
+        "-- FortressLedger / LedgerSentinel PostgreSQL Complete Backup",
         f"-- Generated: {datetime.now(timezone.utc).isoformat()}",
         "-- Engine: PostgreSQL",
         "",
     ]
-    for tbl in tables:
-        if tbl == "alembic_version":
+    for tbl in trigger_tables:
+        if tbl in existing:
+            lines.append(f'ALTER TABLE "{tbl}" DISABLE TRIGGER USER;')
+    lines.append("")
+    for tbl in BACKUP_TABLE_ORDER:
+        if tbl not in existing:
             continue
         rows = (await db.execute(text(f'SELECT * FROM "{tbl}"'))).mappings().all()
         lines.append(f"-- Table: {tbl} ({len(rows)} rows)")
+        if not rows:
+            lines.append("")
+            continue
+        cols = list(rows[0].keys())
+        col_sql = ", ".join(f'"{c}"' for c in cols)
+        override = " OVERRIDING SYSTEM VALUE" if tbl in IDENTITY_TABLES else ""
         for row in rows:
-            serialized = {
-                k: (str(v) if isinstance(v, (Decimal, datetime)) else v)
-                for k, v in dict(row).items()
-            }
-            lines.append(f"-- ROW {tbl}: {json.dumps(serialized, default=str)}")
+            vals_sql = ", ".join(_sql_literal(row[c]) for c in cols)
+            lines.append(f'INSERT INTO "{tbl}" ({col_sql}){override} VALUES ({vals_sql});')
+        if tbl in IDENTITY_TABLES:
+            lines.append(
+                f"SELECT setval(pg_get_serial_sequence('{tbl}', 'id'), "
+                f"COALESCE((SELECT MAX(id) FROM \"{tbl}\"), 1), true);"
+            )
         lines.append("")
+    for tbl in trigger_tables:
+        if tbl in existing:
+            lines.append(f'ALTER TABLE "{tbl}" ENABLE TRIGGER USER;')
+    lines.append("")
+
     return "\n".join(lines) + "\n"

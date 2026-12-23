@@ -43,11 +43,19 @@ Updated after every phase.
   - Ported all **29** admin routes from `adminRoutes.js` / `adminController.js` into modular `schemas/admin.py`, `services/admin_ops_service.py`, `services/admin_analytics_service.py`, and `api/v1/admin.py` (every route guarded by `require_admin`).
   - Added row-level locks (`SELECT ... FOR UPDATE` + `populate_existing=True`) for loan approval (prevents double-minting), capital supply, freeze, password reset, and user delete (blocks self-delete).
   - Documented Postgres differences honestly: `READ UNCOMMITTED` behaves as `READ COMMITTED` in MVCC simulation; `audit-chain-verify` returns `NO_HASH`/`UNINITIALIZED` until Phase 3 adds the advisory-locked hash-chain trigger + external anchor; `backup` exports a safe read-only SQL comment/JSON snapshot.
-  - Verified: **29/30** passed in the full run (`task-595`), then the 1 test that hit Node's `10/15m` `authLimiter` quota was updated and passed (`task-601`, **1/1**), **0 skipped**. Node `phase1_security.test.js` **5/5 passed**; `npm --prefix client run build` **passed (4.46s)**.
+  - **Audit triggers, hash chain & backup restore (migration `0002_audit_triggers_and_chain`):**
+    - Ported all 6 MySQL audit triggers (`trg_audit_chain_hash`, `accounts`/`transactions`/`users` insert/update) to PostgreSQL with `pgcrypto` SHA-256 and `pg_advisory_xact_lock`.
+    - Caught & fixed a real concurrency bug where `IDENTITY` sequence IDs were assigned before acquiring the advisory lock (3/46 concurrent rows hashed out of `id` order); fixed with `NEW.id := nextval(...)` inside the lock.
+    - Upgraded `/api/admin/audit-chain-verify` to recompute SHA-256 and verify chain links; upgraded `/api/admin/backup` to emit a complete, executable PostgreSQL `INSERT` dump in FK order (with `OVERRIDING SYSTEM VALUE` + `setval`).
+    - Verified `0002` `upgrade → downgrade → upgrade` on Neon **test** branch (`dev` DB awaits your go-ahead); proved backup restores into empty `backup_restore_test` schema with exact row counts on all 10 tables; automated test confirms **29/29 Node admin routes** exist in FastAPI.
+    - *(Note: append-only `UPDATE/DELETE` lock trigger and external latest-hash anchor remain in Phase 3.)*
+- **Phase 2.6 — Real-time Authenticated WebSockets (pushed on `phase-2/fastapi-migration`, frontend NOT switched yet):**
+  - Added `app/services/ws_manager.py` and `app/api/v1/ws.py` (`/ws`) checking `Origin` and `HttpOnly` JWT cookie on connect, isolating `transfer_received` per owner-verified account room, restricting `matrix_lock_request` to admins, broadcasting `DEFCON_ACTIVATED` to all logged-in clients, and handling `ping`/`pong`, `logout`, and token expiry.
+  - Verified: **33/34** pytest passed in the full run (`task-646`), then fixed hash-chain trigger + re-ran `test_step2_5_audit_and_backup.py` (**1/1 passed**, `task-658`), **0 skipped**; Node `phase1_security.test.js` **5/5 passed**; `npm --prefix client run build` **passed (4.41s)**.
 
 ## Pending
-- **Step 2.6:** Real-time authenticated WebSockets (replacing Socket.IO).
 - **Step 2.7:** Minimal frontend switch (`VITE_API_URL`, `/api/auth/me`, native `WebSocket`).
+- Apply Alembic `0002` to Neon `dev` DB once approved.
 - **Live testing is still pending:** full end-to-end login, transfer, and Socket.IO flows against a running MySQL database.
 - **Password rotation is still pending:** owner must rotate the DB password and `admin@fortress.com` password (still in git history) and run the read-only admin account check.
 - Approval of oversized frontend file split proposal (`Admin.jsx`, `Landing.jsx`, `AdminUserDetail.jsx`, `Dashboard.jsx`, `LockMatrix.jsx`).
