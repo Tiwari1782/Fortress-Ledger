@@ -2,6 +2,7 @@
 
 ## Current Architecture
 - **Frontend (`client/`):** React 19.2.4, Vite 8.0.1, React Router 7, Tailwind CSS 3.4, Axios, Recharts, Framer Motion, `react-force-graph-2d`, `jspdf`, `socket.io-client`.
+  - `Admin.jsx` is a thin container composing 16 modular panels under `client/src/components/admin/` (`AdminModals`, `LiveTicker`, `StatsRow`, `LiquidityAndMintRow`, `SecondaryAnalyticsRow`, `InspectorAndLogsRow`, `AuditChainPanel`, `LoanClearancePanel`, `ExplainAndFraudPanels`, `LaunderingRingsPanel`, `TimeMachinePanel`, `SystemMonitorPanel`, `UserManagementPanel`, `WindowAnalyticsPanel`, `BackupPanel`, `MvccSandboxPanel`).
 - **Backend (`server/`):** Express 4.19.2, Socket.IO 4.8.3, `mysql2`, JWT `HttpOnly` cookies, `bcryptjs`, `express-validator`, `express-rate-limit`.
 - **Database (`server/schema.sql`):** MySQL 8 (tables, composite indexes, triggers, stored procedures, views, scheduled events).
 
