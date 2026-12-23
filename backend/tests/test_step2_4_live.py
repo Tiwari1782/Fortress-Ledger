@@ -166,10 +166,18 @@ async def _run_live_banking() -> None:
             assert rows[-1]["tx_id"] == "CLOSING"
             assert Decimal(rows[-1]["running_balance"]) == Decimal("850.00")
 
-            # 8. Loan underwriting: excessive amount -> DENIED
+            # 8. Loan underwriting: ALWAYS stays PENDING, saves real score + recommendation
             res_loan = await client.post("/api/banking/loan", json={"amount": 500000})
             assert res_loan.status_code == 200
-            assert res_loan.json()["status"] == "DENIED"
+            assert res_loan.json()["status"] == "PENDING"
+            assert res_loan.json()["score"] == 500
+            async with session_factory() as session:
+                loan_row = (
+                    await session.execute(select(Loan).where(Loan.user_id == u1_id))
+                ).scalar_one()
+                assert loan_row.status == "PENDING"
+                assert "Score: 500" in (loan_row.reason or "")
+                assert "REVIEW / HIGH RISK" in (loan_row.reason or "")
 
             # 9. Scheduled transfer + CONCURRENT double-worker test (executes ONLY ONCE, advances by DAY)
             res_sc = await client.post(

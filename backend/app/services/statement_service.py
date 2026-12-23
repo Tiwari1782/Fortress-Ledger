@@ -160,14 +160,25 @@ async def evaluate_and_create_loan(
     if tx_count > 5:
         score += 50
 
+    # Every valid loan request stays PENDING for admin review; never auto-deny.
+    status = "PENDING"
     if score < 550 or amount > (account.balance * Decimal("8.0")):
-        status = "DENIED"
-        reason = f"Score: {score}. Algorithm auto-rejected due to extreme high risk ratios."
-        message = "Algorithmic underwriter actively denied request due to extreme risk ratios vs liquidity."
+        reason = (
+            f"Score: {score}. Recommendation: REVIEW / HIGH RISK "
+            "(high risk ratio vs liquidity). Awaiting admin manual decision."
+        )
+        message = (
+            "Loan submitted for admin review with a high-risk recommendation "
+            "based on current score and liquidity."
+        )
     else:
-        status = "PENDING"
-        reason = f"Score: {score}. Algorithm recommends approval. Awaiting admin manual sign-off."
-        message = "Algorithm approved risk profile. Forwarded to Admin War Room for final signature."
+        reason = (
+            f"Score: {score}. Recommendation: APPROVE. "
+            "Awaiting admin manual sign-off."
+        )
+        message = (
+            "Algorithm recommends approval. Forwarded to Admin War Room for final signature."
+        )
 
     loan = Loan(
         id=uuid.uuid4(),

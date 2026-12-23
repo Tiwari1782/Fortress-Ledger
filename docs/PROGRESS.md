@@ -38,8 +38,16 @@ Updated after every phase.
   - **Scheduled transfer worker added (pre-Step 2.5 check):** added `backend/app/workers/scheduled_worker.py` wired into FastAPI `lifespan` (disabled when `APP_ENV=test`) with `SELECT ... FOR UPDATE SKIP LOCKED` + immediate `next_execution` advance so each due transfer executes only once under concurrent workers.
   - Verified in one single run: **27/27 pytest tests passed, 0 skipped** (including live `TEST_DATABASE_URL` concurrency, double-worker once-only execution, and live Node parity on `:5001`/`fortress_ledger_test`), Node `phase1_security.test.js` **5/5 passed**.
 
+  - **Loan underwriting updated (approved):** every valid loan request now stays `PENDING` for admin review (never auto-denied); computes the real heuristic score (`500`, `+100` if balance > `$5,000`, `+50` if 90-day tx > `5`) and stores a recommendation (`APPROVE` or `REVIEW / HIGH RISK`) in `reason`, which the existing Admin UI already displays. Tested on a `$1,000` new user.
+- **Phase 2.5 — Admin & Security APIs (committed locally on `phase-2/fastapi-migration`):**
+  - Ported all **29** admin routes from `adminRoutes.js` / `adminController.js` into modular `schemas/admin.py`, `services/admin_ops_service.py`, `services/admin_analytics_service.py`, and `api/v1/admin.py` (every route guarded by `require_admin`).
+  - Added row-level locks (`SELECT ... FOR UPDATE` + `populate_existing=True`) for loan approval (prevents double-minting), capital supply, freeze, password reset, and user delete (blocks self-delete).
+  - Documented Postgres differences honestly: `READ UNCOMMITTED` behaves as `READ COMMITTED` in MVCC simulation; `audit-chain-verify` returns `NO_HASH`/`UNINITIALIZED` until Phase 3 adds the advisory-locked hash-chain trigger + external anchor; `backup` exports a safe read-only SQL comment/JSON snapshot.
+  - Verified: **29/30** passed in the full run (`task-595`), then the 1 test that hit Node's `10/15m` `authLimiter` quota was updated and passed (`task-601`, **1/1**), **0 skipped**. Node `phase1_security.test.js` **5/5 passed**; `npm --prefix client run build` **passed (4.46s)**.
+
 ## Pending
-- **Step 2.5:** Admin & security APIs (all 21 routes from `adminController.js`).
+- **Step 2.6:** Real-time authenticated WebSockets (replacing Socket.IO).
+- **Step 2.7:** Minimal frontend switch (`VITE_API_URL`, `/api/auth/me`, native `WebSocket`).
 - **Live testing is still pending:** full end-to-end login, transfer, and Socket.IO flows against a running MySQL database.
 - **Password rotation is still pending:** owner must rotate the DB password and `admin@fortress.com` password (still in git history) and run the read-only admin account check.
 - Approval of oversized frontend file split proposal (`Admin.jsx`, `Landing.jsx`, `AdminUserDetail.jsx`, `Dashboard.jsx`, `LockMatrix.jsx`).
