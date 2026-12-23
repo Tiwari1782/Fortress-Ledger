@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi.middleware import SlowAPIMiddleware
 
 from app.api.v1 import auth as auth_router
+from app.api.v1 import banking as banking_router
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
@@ -44,6 +45,7 @@ def create_app() -> FastAPI:
 
     register_exception_handlers(app)
     app.include_router(auth_router.router)
+    app.include_router(banking_router.router)
 
     @app.get("/health")
     @limiter.exempt

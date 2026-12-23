@@ -23,8 +23,22 @@ Updated after every phase.
   - Verified: `pytest` **22/22 passed (0 skipped)**, Node `phase1_security.test.js` **5/5 passed**, `npm --prefix client run build` **passed (4.94s)**.
   - Correction noted: earlier `4e15d09` ran live tests against `DATABASE_URL` before `TEST_DATABASE_URL` was saved and without live Node parity; now properly verified against both separate test databases.
 
+- **Seed script (`backend/scripts/seed.py`, `seed_data.py`):**
+  - Re-runnable synthetic generator (`--target {test,dev}`, requires `--reset`, refuses `APP_ENV=production`, prints counts before delete, never touches MySQL).
+  - Tested on Neon **test** branch first, then seeded Neon **dev** DB: **52 users** (2 admins, 50 customers), **50 accounts**, **627 transactions** (6 months, normal + unusual + 20 fraud cases), **7 loans**, **6 scheduled transfers**, **4 spatial fraud logs**, **0 Decimal balance mismatches**.
+  - Saved 20 ground-truth fraud labels (4 each: laundering rings, structuring, rapid transfers, impossible travel, mule accounts) to `evals/datasets/seeded_fraud_labels.json` (outside DB).
+- **Phase 2.4 — Banking & Ledger Core (committed locally on `phase-2/fastapi-migration`):**
+  - Ported every route from `bankingController.js` & `profileController.js`: `/balance`, `/history`, `/transfer`, `/batch-transfer`, `/statement/{year}/{month}`, `/profile`, `/transaction/{id}`, `/analytics`, `/scheduled` (`GET`/`POST` + worker), `/loan`.
+  - **Intentional bug-fix differences vs. Node:**
+    1. Monthly statement computes real opening balance (removed MySQL hardcoded `+$1,000`).
+    2. Scheduled transfer worker advances by `DAY` instead of demo `MINUTE`.
+    3. Loan underwriting restores `sp_request_loan` heuristic scoring instead of Node's hardcoded `score: 750`.
+    4. Global lockdown reads persistent `system_state` table instead of process memory.
+  - **Concurrency bug caught & fixed:** live 6-way parallel transfer test caught SQLAlchemy returning a stale pre-lock `Account` balance from the identity map; fixed by selecting only `Account.id` before acquiring `SELECT ... FOR UPDATE` with `execution_options(populate_existing=True)`.
+  - Verified: all **27** pytest tests passed (including live `TEST_DATABASE_URL` concurrency: 3/6 `$250` transfers succeeded against `$825`, `$75 + $1,425 = $1,500`, and live Node parity on `:5001`/`fortress_ledger_test`), Node `phase1_security.test.js` **5/5 passed**, `npm --prefix client run build` **passed (8.58s)**.
+
 ## Pending
-- **Step 2.4:** Banking & ledger core (preserving every function from `bankingController.js` & `profileController.js`).
+- **Step 2.5:** Admin & security APIs (all 21 routes from `adminController.js`).
 - **Live testing is still pending:** full end-to-end login, transfer, and Socket.IO flows against a running MySQL database.
 - **Password rotation is still pending:** owner must rotate the DB password and `admin@fortress.com` password (still in git history) and run the read-only admin account check.
 - Approval of oversized frontend file split proposal (`Admin.jsx`, `Landing.jsx`, `AdminUserDetail.jsx`, `Dashboard.jsx`, `LockMatrix.jsx`).
