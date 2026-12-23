@@ -3,6 +3,16 @@ node_modules/
 
 # Environment variables (VERY IMPORTANT)
 .env
+backend/.env
+*.env.local
+
+# Python
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
 
 # Logs
 logs/

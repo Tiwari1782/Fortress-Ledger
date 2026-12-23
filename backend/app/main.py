@@ -1,0 +1,59 @@
+import time
+from datetime import datetime, timezone
+
+from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from slowapi.middleware import SlowAPIMiddleware
+
+from app.core.config import get_settings
+from app.core.exceptions import register_exception_handlers
+from app.core.logging import configure_logging
+from app.core.rate_limit import limiter
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    configure_logging(settings.app_env)
+
+    app = FastAPI(
+        title="LedgerSentinel API",
+        version="0.1.0",
+        docs_url="/docs" if settings.app_env != "production" else None,
+        redoc_url=None,
+    )
+    app.state.limiter = limiter
+    app.state.started_at = time.monotonic()
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[settings.client_origin],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    app.add_middleware(SlowAPIMiddleware)
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next) -> Response:
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        return response
+
+    register_exception_handlers(app)
+
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        uptime_seconds = int(time.monotonic() - app.state.started_at)
+        return {
+            "status": "UP",
+            "service": "FortressLedger API",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "uptime": f"{uptime_seconds}s",
+        }
+
+    return app
+
+
+app = create_app()
