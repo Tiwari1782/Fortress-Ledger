@@ -8,11 +8,13 @@ Updated after every phase.
   - Blocked public `ADMIN` signup; removed hardcoded credentials from `scratch_reset.js`; enabled `authLimiter`; lowered `apiLimiter` to 600/15 min; authenticated Socket.IO handshakes and rooms; updated `SocketContext.jsx` to connect after login and disconnect on logout without refresh; enforced 8-char strong password on admin reset; fixed `senderId` catch-scope bug; added safe login error logging.
   - Added `server/tests/phase1_security.test.js` (5/5 passing) and verified `client` production build.
   - Created `AGENTS.md`, updated `README.md`, and added `docs/*.md`.
-- **Refactor — `Admin.jsx` split (branch `refactor/split-admin`):**
+- **Refactor — `Admin.jsx` split (branch `refactor/split-admin`, committed `224f6d4`):**
   - Split `Admin.jsx` (2,157 non-blank lines) into 16 focused components under `client/src/components/admin/` with zero UI/behavior changes; user-tested on Admin page.
+- **Refactor — `Dashboard.jsx` split (branch `refactor/split-dashboard`):**
+  - Split `Dashboard.jsx` (690 non-blank lines) into 7 focused modules under `client/src/components/dashboard/` with zero UI/behavior changes; user-tested on Dashboard page.
 
 ## Pending
-- **Pure refactor queue:** `Dashboard.jsx` (next, uncommitted), `Landing.jsx`, `AdminUserDetail.jsx`, `LockMatrix.jsx`.
+- **Pure refactor queue (optional later):** `Landing.jsx`, `AdminUserDetail.jsx`, `LockMatrix.jsx`.
 - **Live testing is still pending:** full end-to-end login, transfer, and Socket.IO flows against a running MySQL database.
 - **Password rotation is still pending:** owner must rotate the DB password and `admin@fortress.com` password (still in git history) and run the read-only admin account check.
 - Approval of oversized frontend file split proposal (`Admin.jsx`, `Landing.jsx`, `AdminUserDetail.jsx`, `Dashboard.jsx`, `LockMatrix.jsx`).
