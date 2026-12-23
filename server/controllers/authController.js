@@ -5,30 +5,28 @@ const db = require('../config/db');
 
 //Register
 exports.register = async (req, res) => {
-    const { email, password, role } = req.body;
+    const { email, password } = req.body;
     const connection = await db.getConnection();
     
     try {
         await connection.beginTransaction();
         
-        // Create User
+        // Create User — never trust client-supplied role on public signup
         const userId = uuidv4();
         const hashedPassword = await bcrypt.hash(password, 10);
-        const userRole = role === 'ADMIN' ? 'ADMIN' : 'CUSTOMER';
+        const userRole = 'CUSTOMER';
         
         await connection.execute(
             'INSERT INTO users (id, email, password_hash, role) VALUES (?, ?, ?, ?)',
             [userId, email, hashedPassword, userRole]
         );
         // Create Default Account for Customer
-        if (userRole === 'CUSTOMER') {
-            const accountId = uuidv4();
-            const accountNo = 'FL' + Math.floor(1000000000 + Math.random() * 9000000000).toString();
-            await connection.execute(
-                'INSERT INTO accounts (id, user_id, account_no, balance) VALUES (?, ?, ?, ?)',
-                [accountId, userId, accountNo, 1000.00] // Giving 1000 default balance for testing
-            );
-        }
+        const accountId = uuidv4();
+        const accountNo = 'FL' + Math.floor(1000000000 + Math.random() * 9000000000).toString();
+        await connection.execute(
+            'INSERT INTO accounts (id, user_id, account_no, balance) VALUES (?, ?, ?, ?)',
+            [accountId, userId, accountNo, 1000.00] // Giving 1000 default balance for testing
+        );
 
         await connection.commit();
         res.status(201).json({ message: 'User registered successfully' });
@@ -69,6 +67,7 @@ exports.login = async (req, res) => {
 
         res.json({ message: 'Logged in successfully', role: user.role });
     } catch (error) {
+        console.error('[AUTH LOGIN ERROR]', error.code || error.name, error.message);
         res.status(500).json({ error: 'Server error during login' });
     }
 };

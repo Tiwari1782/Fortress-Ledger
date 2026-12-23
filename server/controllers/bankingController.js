@@ -57,6 +57,7 @@ exports.transfer = async (req, res) => {
     if (transferAmount <= 0) return res.status(400).json({ error: 'Invalid amount' });
 
     const connection = await db.getConnection();
+    let senderId = null;
 
     try {
         // 1. ISOLATION: Set SERIALIZABLE for maximum safety against phantoms
@@ -72,7 +73,7 @@ exports.transfer = async (req, res) => {
             [req.user.id]
         );
         if (senderRows.length === 0) throw new Error('Sender account not found');
-        const senderId = senderRows[0].id;
+        senderId = senderRows[0].id;
 
         const [receiverRows] = await connection.execute(
             'SELECT id FROM accounts WHERE account_no = ?',
@@ -88,10 +89,10 @@ exports.transfer = async (req, res) => {
             ? [senderId, receiverId]
             : [receiverId, senderId];
 
-        // 🟢 MATRIX EMIT: Global live notification for dashboard visualization
+        // 🟢 MATRIX EMIT: Admin-only live notification for dashboard visualization
         const io = req.app.get('io');
         if (io) {
-            io.emit("matrix_lock_request", {
+            io.to("admins").emit("matrix_lock_request", {
                 txId: `TX-LIVE-${Date.now().toString().slice(-4)}`,
                 senderId: senderId,
                 receiverId: receiverId
@@ -173,23 +174,25 @@ exports.transfer = async (req, res) => {
         // DETECTION: Database Level Deadlocks
         if (error.code === 'ER_LOCK_DEADLOCK' || (error.message && error.message.includes('Deadlock found'))) {
             const io = req.app.get('io');
-            if (io) io.emit("matrix_deadlock", { message: "Mutex cycle detected & killed by InnoDB" });
+            if (io) io.to("admins").emit("matrix_deadlock", { message: "Mutex cycle detected & killed by InnoDB" });
         }
 
         // DETECTION: Geographic Interception
         if (error.message && error.message.includes('IMPOSSIBLE_TRAVEL')) {
             const [speed] = error.message.split('|')[1].split(' '); // Capture KM/H from SQL signal
             
-            try {
-                // Log manually outside of the rolled-back connection to ensure persistence
-                await db.execute(
-                    `INSERT INTO spatial_fraud_logs (user_id, calculated_speed_kmh, previous_location, attempted_location) 
-                     SELECT ?, ?, location, ST_GeomFromText(?, 4326) 
-                     FROM transactions WHERE sender_id = ? AND location IS NOT NULL ORDER BY created_at DESC LIMIT 1`,
-                    [req.user.id, speed, `POINT(${req.body.lat} ${req.body.lng})`, senderId]
-                );
-            } catch (logErr) {
-                console.error("Forensic Log Failure:", logErr);
+            if (senderId && req.body.lat != null && req.body.lng != null) {
+                try {
+                    // Log manually outside of the rolled-back connection to ensure persistence
+                    await db.execute(
+                        `INSERT INTO spatial_fraud_logs (user_id, calculated_speed_kmh, previous_location, attempted_location) 
+                         SELECT ?, ?, location, ST_GeomFromText(?, 4326) 
+                         FROM transactions WHERE sender_id = ? AND location IS NOT NULL ORDER BY created_at DESC LIMIT 1`,
+                        [req.user.id, speed, `POINT(${req.body.lat} ${req.body.lng})`, senderId]
+                    );
+                } catch (logErr) {
+                    console.error("Forensic Log Failure:", logErr);
+                }
             }
             
             return res.status(400).json({ 

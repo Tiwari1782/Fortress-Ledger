@@ -1,5 +1,6 @@
 const express = require('express');
 const cookieParser = require('cookie-parser');
+const jwt = require('jsonwebtoken');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
@@ -105,12 +106,58 @@ const io = new Server(httpServer, {
 // Make io accessible to our routers/controllers
 app.set('io', io);
 
+function parseCookieHeader(cookieHeader = '') {
+    const cookies = {};
+    for (const part of cookieHeader.split(';')) {
+        const idx = part.indexOf('=');
+        if (idx === -1) continue;
+        const key = part.slice(0, idx).trim();
+        const val = part.slice(idx + 1).trim();
+        if (key) cookies[key] = decodeURIComponent(val);
+    }
+    return cookies;
+}
+
+// Authenticate every Socket.IO connection using the HttpOnly JWT cookie
+io.use((socket, next) => {
+    try {
+        const cookies = parseCookieHeader(socket.handshake.headers.cookie || '');
+        const token = cookies.token;
+        if (!token) {
+            return next(new Error('Unauthorized: no token provided'));
+        }
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        socket.data.user = decoded;
+        next();
+    } catch (err) {
+        next(new Error('Unauthorized: invalid or expired token'));
+    }
+});
+
 io.on("connection", (socket) => {
-    // A client connects. They can listen to global events by default.
-    
-    // Join a specific room based on account ID for private transfer notifications
-    socket.on("join_account", (account_no) => {
-        socket.join(account_no);
+    // Authenticated admins receive live contention matrix telemetry
+    if (socket.data.user?.role === 'ADMIN') {
+        socket.join('admins');
+    }
+
+    // Join a specific room only after verifying account ownership (or ADMIN role)
+    socket.on("join_account", async (account_no) => {
+        if (!account_no || typeof account_no !== 'string') return;
+        try {
+            if (socket.data.user?.role === 'ADMIN') {
+                socket.join(account_no);
+                return;
+            }
+            const [rows] = await pool.execute(
+                'SELECT id FROM accounts WHERE account_no = ? AND user_id = ? LIMIT 1',
+                [account_no, socket.data.user.id]
+            );
+            if (rows.length > 0) {
+                socket.join(account_no);
+            }
+        } catch (err) {
+            console.error('Socket join_account authorization error:', err.message);
+        }
     });
 
     socket.on("disconnect", () => {

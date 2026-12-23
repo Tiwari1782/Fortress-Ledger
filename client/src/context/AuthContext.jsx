@@ -24,8 +24,8 @@ export const AuthProvider = ({ children }) => {
         return res.data.role;
     };
 
-    const register = async (email, password, role) => {
-        await api.post('/auth/register', { email, password, role });
+    const register = async (email, password) => {
+        await api.post('/auth/register', { email, password });
     };
 
     const logout = async () => {

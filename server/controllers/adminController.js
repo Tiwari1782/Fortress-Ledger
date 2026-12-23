@@ -630,8 +630,14 @@ exports.resetUserPassword = async (req, res) => {
     const userId = req.params.id;
     const { new_password } = req.body;
 
-    if (!new_password || new_password.length < 6) {
-        return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    if (!new_password || new_password.length < 8
+        || !/[A-Z]/.test(new_password)
+        || !/[a-z]/.test(new_password)
+        || !/[0-9]/.test(new_password)
+        || !/[!@#$%^&*(),.?":{}|<>]/.test(new_password)) {
+        return res.status(400).json({
+            error: 'Password must be at least 8 characters and include uppercase, lowercase, number, and special character'
+        });
     }
 
     try {

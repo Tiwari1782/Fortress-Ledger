@@ -87,8 +87,10 @@ export default function LockMatrix() {
   useEffect(() => {
     if (!isLiveMode) return;
 
-    // Connect to Express backend
-    const socket = io(import.meta.env.VITE_API_URL || 'http://localhost:5000');
+    // Connect to Express backend (send HttpOnly auth cookie)
+    const socket = io(import.meta.env.VITE_API_URL || 'http://localhost:5000', {
+      withCredentials: true
+    });
     addLog(`[SYSTEM] Live WebSocket Telemetry ACTIVE. Awaiting backend traffic...`, 'success');
 
     socket.on('matrix_lock_request', (data) => {

@@ -11,6 +11,12 @@ export const SocketProvider = ({ children }) => {
     const { user } = useContext(AuthContext);
 
     useEffect(() => {
+        if (!user) {
+            setSocket(null);
+            setIsDefconActive(false);
+            return undefined;
+        }
+
         const newSocket = io('http://localhost:5000', {
             withCredentials: true,
         });
@@ -20,41 +26,37 @@ export const SocketProvider = ({ children }) => {
         // Listen for global DEFCON broadcast
         newSocket.on('DEFCON_ACTIVATED', (data) => {
             setIsDefconActive(data.locked);
-            if(data.locked) {
+            if (data.locked) {
                 toast.error('DEFCON 1 ACTIVATED. SYSTEM LOCKED.', { duration: 10000 });
             } else {
                 toast.success('DEFCON LIFTED. SYSTEM ONLINE.');
             }
         });
 
-        return () => newSocket.close();
-    }, []);
-
-    // Also inject user into their specific socket room when user changes
-    useEffect(() => {
-        if (socket && user) {
-            import('../api/axios').then(({ default: api }) => {
-                api.get('/banking/balance').then(res => {
-                    if (res.data.account_no) {
-                        socket.emit('join_account', res.data.account_no);
-                    }
-                }).catch(e => {});
-            });
-        }
-    }, [socket, user]);
-
-    // Toast listener for private transfers
-    useEffect(() => {
-        if (!socket) return;
-        const handler = (data) => {
+        // Toast listener for private transfers
+        const transferHandler = (data) => {
             toast.success(`INCOMING TRANSFER: $${data.amount} received from ${data.sender}!`, {
                 icon: '💸',
                 style: { border: '2px solid emerald', padding: '16px', color: '#10b981', fontWeight: 'bold' }
             });
         };
-        socket.on('transfer_received', handler);
-        return () => socket.off('transfer_received', handler);
-    }, [socket]);
+        newSocket.on('transfer_received', transferHandler);
+
+        // Join the authenticated user's account room once connected
+        import('../api/axios').then(({ default: api }) => {
+            api.get('/banking/balance').then(res => {
+                if (res.data.account_no) {
+                    newSocket.emit('join_account', res.data.account_no);
+                }
+            }).catch(() => {});
+        });
+
+        return () => {
+            newSocket.off('transfer_received', transferHandler);
+            newSocket.close();
+            setSocket(null);
+        };
+    }, [user]);
 
     return (
         <SocketContext.Provider value={{ socket, isDefconActive }}>
