@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.middleware import SlowAPIMiddleware
 
+from app.api.v1 import auth as auth_router
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
@@ -42,9 +43,11 @@ def create_app() -> FastAPI:
         return response
 
     register_exception_handlers(app)
+    app.include_router(auth_router.router)
 
     @app.get("/health")
-    async def health() -> dict[str, str]:
+    @limiter.exempt
+    async def health(request: Request) -> dict[str, str]:
         uptime_seconds = int(time.monotonic() - app.state.started_at)
         return {
             "status": "UP",

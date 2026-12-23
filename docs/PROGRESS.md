@@ -10,11 +10,19 @@ Updated after every phase.
   - Created `AGENTS.md`, updated `README.md`, and added `docs/*.md`.
 - **Refactor — `Admin.jsx` split (branch `refactor/split-admin`, committed `224f6d4`):**
   - Split `Admin.jsx` (2,157 non-blank lines) into 16 focused components under `client/src/components/admin/` with zero UI/behavior changes; user-tested on Admin page.
-- **Refactor — `Dashboard.jsx` split (branch `refactor/split-dashboard`):**
+- **Refactor — `Dashboard.jsx` split (branch `refactor/split-dashboard`, merged to `main` as `0adf65c`):**
   - Split `Dashboard.jsx` (690 non-blank lines) into 7 focused modules under `client/src/components/dashboard/` with zero UI/behavior changes; user-tested on Dashboard page.
+- **Phase 2.1 — FastAPI setup (branch `phase-2/fastapi-migration`, committed `b6060f9`):**
+  - Created `backend/` skeleton on Python 3.11.9 with pinned dependencies, Pydantic config, structured logging, unified error JSON, rate limits, and `/health`.
+- **Phase 2.2 — Async SQLAlchemy & Alembic baseline (committed `ffc2ee5`):**
+  - Enabled `pgcrypto` (1.4) and `vector` (0.8.7) on Neon PostgreSQL 18.7; created 10 tables; verified Alembic `upgrade head` → `downgrade base` → `upgrade head`.
+- **Phase 2.3 — Auth & RBAC (committed locally on `phase-2/fastapi-migration`):**
+  - Ported `/api/auth/{register,login,logout}` + new `/api/auth/me`, bcrypt `$2a$`/`$2b$` compatibility, `HttpOnly`/`SameSite=strict`/1h cookie, `10/15min` auth rate limit, and `/health` rate-limit exemption.
+  - Verified: `pytest` **20/20 passed (0 skipped)** including live Neon round-trip (`USERS_COUNT=0 ACCOUNTS_COUNT=0` after cleanup) + Node `phase1_security.test.js` **5/5 passed**.
+  - Noted honestly: live tests ran against the empty dev Neon `DATABASE_URL` (no separate `TEST_DATABASE_URL` branch configured yet), and live side-by-side HTTP parity against a running Node `:5000` / MySQL server was not executed in this environment.
 
 ## Pending
-- **Pure refactor queue (optional later):** `Landing.jsx`, `AdminUserDetail.jsx`, `LockMatrix.jsx`.
+- **Step 2.4:** Banking & ledger core (preserving every function from `bankingController.js` & `profileController.js`).
 - **Live testing is still pending:** full end-to-end login, transfer, and Socket.IO flows against a running MySQL database.
 - **Password rotation is still pending:** owner must rotate the DB password and `admin@fortress.com` password (still in git history) and run the read-only admin account check.
 - Approval of oversized frontend file split proposal (`Admin.jsx`, `Landing.jsx`, `AdminUserDetail.jsx`, `Dashboard.jsx`, `LockMatrix.jsx`).
