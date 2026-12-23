@@ -84,8 +84,12 @@ export default function AdminUserDetail() {
       toast.error("Passwords do not match");
       return;
     }
-    if (newPassword.length < 6) {
-      toast.error("Password must be at least 6 characters");
+    if (newPassword.length < 8
+        || !/[A-Z]/.test(newPassword)
+        || !/[a-z]/.test(newPassword)
+        || !/[0-9]/.test(newPassword)
+        || !/[!@#$%^&*(),.?":{}|<>]/.test(newPassword)) {
+      toast.error("Password must be at least 8 characters with uppercase, lowercase, number, and special character");
       return;
     }
     setResetLoading(true);

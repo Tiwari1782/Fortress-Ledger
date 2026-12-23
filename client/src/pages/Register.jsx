@@ -51,7 +51,7 @@ export default function Register() {
         }
         setIsLoading(true);
         try {
-            await register(email, password, 'CUSTOMER');
+            await register(email, password);
             toast.success('Account created successfully! Redirecting to login...');
             setTimeout(() => navigate('/login'), 1500);
         } catch (err) {

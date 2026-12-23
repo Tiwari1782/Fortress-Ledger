@@ -5,10 +5,10 @@
 
 const rateLimit = require('express-rate-limit');
 
-// General API rate limiter — Elevated for continuous development
+// General API rate limiter
 const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 10000,
+    max: 600,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
