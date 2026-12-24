@@ -1,7 +1,6 @@
-"""Step 2.5 live HTTP parity: FastAPI admin routes vs. Node.js (:5001, MySQL test DB)."""
+"""Step 2.5 admin API contract tests on PostgreSQL (TEST_DATABASE_URL only; Node retired)."""
 
 import asyncio
-import os
 import uuid
 
 import httpx
@@ -15,10 +14,8 @@ from app.main import create_app
 from app.models.core import Account, User
 from tests.test_step2_3_live import require_separate_test_db_url
 
-NODE_URL = os.getenv("NODE_PARITY_URL", "http://127.0.0.1:5001").rstrip("/")
 
-
-async def _run_admin_parity() -> None:
+async def _run_admin_contract() -> None:
     test_db_url = require_separate_test_db_url()
     engine = build_async_engine(test_db_url)
     session_factory = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
@@ -32,7 +29,7 @@ async def _run_admin_parity() -> None:
     app.dependency_overrides[get_db] = override_get_db
 
     suffix = uuid.uuid4().hex[:8]
-    admin_email = f"par-adm-{suffix}@example.com"
+    admin_email = f"contract-adm-{suffix}@example.com"
     pw = "StrongPassword1!"
     admin_id = uuid.uuid4()
 
@@ -43,20 +40,16 @@ async def _run_admin_parity() -> None:
             )
             await session.commit()
 
-        # Login to FastAPI as ADMIN
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://fastapi-test"
         ) as pc:
+            # Unauthenticated admin access -> 401 exact body
+            unauth = await pc.get("/api/admin/dashboard")
+            assert unauth.status_code == 401
+            assert unauth.json() == {"error": "Access Denied. No token provided."}
+
             assert (await pc.post("/api/auth/login", json={"email": admin_email, "password": pw})).status_code == 200
 
-            # Verify Node (:5001) rejects unauthenticated admin access with the exact same 401 body
-            # (Customer 403 parity is already verified in test_step2_3_parity to stay under Node's 10/15m authLimiter.)
-            async with httpx.AsyncClient(base_url=NODE_URL, timeout=10.0) as nc:
-                n_unauth = await nc.get("/api/admin/dashboard")
-                assert n_unauth.status_code == 401
-                assert n_unauth.json() == {"error": "Access Denied. No token provided."}
-
-            # Verify FastAPI admin read endpoints return expected Node-compatible JSON keys
             dash = await pc.get("/api/admin/dashboard")
             assert dash.status_code == 200
             assert set(dash.json().keys()) == {"total_liquidity", "active_accounts"}
@@ -94,5 +87,5 @@ async def _run_admin_parity() -> None:
         await engine.dispose()
 
 
-def test_step2_5_live_admin_parity():
-    asyncio.run(_run_admin_parity())
+def test_step2_5_live_admin_contract_postgres():
+    asyncio.run(_run_admin_contract())
