@@ -60,8 +60,8 @@ def generate_structured_assessment(
     settings = get_settings()
     gemini_key = settings.gemini_api_key.strip()
     groq_key = settings.groq_api_key.strip()
-    gemini_model = settings.llm_model.strip() or "gemini-2.5-flash"
-    groq_model = settings.groq_model.strip() or "llama-3.1-8b-instant"
+    gemini_model = settings.llm_model.strip() or "gemini-3.5-flash"
+    groq_model = settings.groq_model.strip() or "openai/gpt-oss-20b"
 
     gemini_err: str | None = None
     if gemini_key:

@@ -50,3 +50,7 @@ async def fetch_allowlisted_get(url: str, method: str = "GET", caller_role: str 
             "status_code": resp.status_code,
             "body_preview": resp.text[:2000],
         }
+
+
+if __name__ == "__main__":
+    api_mcp.run()

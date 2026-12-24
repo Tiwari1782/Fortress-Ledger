@@ -61,3 +61,7 @@ def search_aml_typology(
         "message": "Template validated (no external paid search provider configured).",
         "results": [],
     }
+
+
+if __name__ == "__main__":
+    web_mcp.run()

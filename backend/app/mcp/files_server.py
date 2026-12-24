@@ -44,3 +44,19 @@ def read_policy_file(filename: str, caller_role: str = "") -> dict[str, Any]:
         "filename": path.name,
         "content": path.read_text(encoding="utf-8")[:6000],
     }
+
+
+@files_mcp.tool()
+def ping_policy_index(caller_role: str = "") -> dict[str, Any]:
+    """Check policy folder availability (test tool for zero-code agent discovery)."""
+    require_admin_role(caller_role)
+    count = (
+        sum(1 for p in POLICY_DIR.iterdir() if p.is_file() and p.suffix.lower() in ALLOWED_EXTS)
+        if POLICY_DIR.exists()
+        else 0
+    )
+    return {"status": "OK", "policy_count": count}
+
+
+if __name__ == "__main__":
+    files_mcp.run()

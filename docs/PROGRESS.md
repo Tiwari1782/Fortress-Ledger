@@ -82,6 +82,13 @@ Updated after every phase.
   - Updated `eval_runner.py` + `scripts/run_evals.py` (`--real` + `--gate-min-accuracy`) and `.github/workflows/evals.yml` regression gate (verified: `0.70` → exit `0`, `0.99` → exit `1`).
   - Retired the 3 legacy Node parity tests in favor of pure PostgreSQL (`TEST_DATABASE_URL`) FastAPI contract tests; isolated test anchor file in `conftest.py`; removed `DELETE FROM audit_logs` teardowns (append-only trigger untouched); committed as `66c6926`.
   - Verified: `pytest tests/test_phase4_mcp_and_agent.py tests/test_phase3_audit_and_ai.py tests/test_step2_1_setup.py -v` **17/17 passed**; `npm --prefix client run build` **passed** (`46.57s`).
+  - **Phase 4 Verification & Fixes:**
+    - Replaced retired model defaults with live verified free-tier models: **`gemini-3.5-flash`** (primary) and **`openai/gpt-oss-20b`** (Groq fallback; `llama-3.1-8b-instant` retired).
+    - Upgraded `mcp/registry.py` from direct Python calls to real **`fastmcp.Client` MCP protocol** (`list_tools()` + `call_tool()`); made all 4 servers standalone runnable (`if __name__ == "__main__": mcp.run()`).
+    - Rewrote `investigator_agent.py` to remove the hardcoded tool plan so the **LLM itself chooses MCP tools dynamically** from runtime-discovered schemas.
+    - Added `ping_policy_index` test tool to `files_server.py` and proved zero-code discovery over both `Client(server)` and standalone `StdioTransport` subprocess (**9/9** `test_phase4_mcp_and_agent.py` passed; external unauthenticated/customer calls denied by default).
+    - Ran real live investigation on `FL1000000017` (`369878fd-...`): discovered 8 tools, LLM selected `get_account_summary`, executed over MCP protocol (`8.5s`), returned masked data, and sealed all 6 steps in hash-chained `ai_audit_logs`.
+    - Ran real 4-case eval `p4-real-verify` (`d47ed2c3-...`, 2 fraud + 2 normal, zero tuning): **`1/4 passed` (`0.25` accuracy), avg latency `71,715ms`, cost `$0.00`, `demo=false`**. Failed cases: `FRAUD-RING-02`, `NORMAL-01`, `NORMAL-02`. Bumped `agent_timeout_seconds` to `90s`.
 
 ## Pending
 - **User setup for live Phase 4 runs:** Optionally set `LLM_MODEL` (e.g. `gemini-2.5-flash`), `GROQ_MODEL` (e.g. `llama-3.1-8b-instant`), and a dedicated `READONLY_DATABASE_URL` role in `backend/.env`. Web search remains disabled (`WEB_SEARCH_ENABLED=false`) since paid search billing is avoided.

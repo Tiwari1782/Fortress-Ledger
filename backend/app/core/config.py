@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     allowed_api_hosts: str = ""
     agent_max_steps: int = 6
     agent_max_tool_calls: int = 6
-    agent_timeout_seconds: int = 30
+    agent_timeout_seconds: int = 90
     audit_anchor_path: str = "anchors/audit_tip.json"
 
     # Background scheduled-transfer worker (disabled automatically in tests).

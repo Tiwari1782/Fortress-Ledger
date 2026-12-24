@@ -193,3 +193,7 @@ async def check_laundering_loops(account_id: str, caller_role: str = "") -> dict
         }
 
     return await _run_readonly(_query)
+
+
+if __name__ == "__main__":
+    ledger_mcp.run()
