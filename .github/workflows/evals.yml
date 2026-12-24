@@ -1,0 +1,22 @@
+name: AI Evals (Phase 3 Stub)
+
+on:
+  push:
+    branches: [main, AI]
+  pull_request:
+    branches: [main]
+
+jobs:
+  stub-evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install minimal eval dependencies
+        working-directory: backend
+        run: pip install -r requirements.txt
+      - name: Run stubbed evaluation runner (regression gate enables in Phase 4)
+        working-directory: backend
+        run: python -m scripts.run_evals --stub --version ci-stub --limit 15

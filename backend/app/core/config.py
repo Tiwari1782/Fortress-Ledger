@@ -27,7 +27,9 @@ class Settings(BaseSettings):
 
     # Model names stay in config, never hardcoded in agent/RAG modules.
     llm_model: str = ""
+    groq_model: str = ""
     embedding_model: str = ""
+    audit_anchor_path: str = "anchors/audit_tip.json"
 
     # Background scheduled-transfer worker (disabled automatically in tests).
     enable_background_worker: bool = True

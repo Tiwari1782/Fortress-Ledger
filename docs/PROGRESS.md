@@ -61,7 +61,18 @@ Updated after every phase.
   - Removed all `socket.io` and `localhost:5000` references from `client/src/`; `server/` kept in place; React UI unchanged.
   - Verified `npm --prefix client run build` **passed (15.63s)** and HTTP smoke checks (`GET /health` → `200`, `GET /` → `200`).
 
+- **Phase 3 — Append-only Audit, External Anchor, Stub Evals & AI Command Center (branch `AI`, READY TO COMMIT):**
+  - Migration `0003_phase3_append_only_ai` (`upgrade → downgrade → upgrade` verified on Neon **test** branch `U1=0 D1=0 U2=0`, applied to Neon **dev** DB): blocks `UPDATE`/`DELETE` on `audit_logs` and `ai_audit_logs`, adds advisory-locked SHA-256 hash chain trigger on `ai_audit_logs`, and creates `eval_runs`, `eval_results`, `agent_runs`, and `proposed_actions`.
+  - Added external tip-hash anchor (`backend/app/services/audit_anchor.py` → `backend/anchors/audit_tip.json`, gitignored) wired into `/api/admin/audit-chain-verify` and `/api/admin/ai/audit` (initialized on `dev`: **`MATCH`**).
+  - Added deterministic stubbed eval runner (`backend/app/services/eval_runner.py`, `backend/scripts/run_evals.py --stub`) + `.github/workflows/evals.yml` (CLI verified: 15 cases, 13 passed, 2 failed, accuracy `0.8667`, cost `$0.00`).
+  - Added AI Command Center backend (`backend/app/services/ai_stub_service.py`, `backend/app/api/v1/ai.py`) with admin-only `/api/admin/ai/*` routes, PII masking, real-DB stub investigation runner, persisted run-events replay endpoint, human-only RBAC approvals, and admin-only `/ws/ai` stream.
+  - Rebuilt **AI Command Center** (`/admin/ai`) modularly under `client/src/components/ai/{shared,hooks,live,pipeline,evals,audit,approvals}/` (every file < 200 lines) styled strictly with FortressLedger's existing tokens/Navbar/cards/buttons, interactive `AccountPicker`, single queue-driven playback engine (`timings.js`, amber→green/red, `0.5x/1x/2x`, pause/replay), enlarged centered system map with active-process spotlight fade, mobile vertical map, sticky tabs, compact gauges, and all-typology eval board. Removed the 5 superseded draft files.
+  - Verified: `npm --prefix client run build` **passed (13.54s)**; `pytest tests/test_phase3_audit_and_ai.py tests/test_step2_1_setup.py -v` **10/10 passed** (including `test_model_names_default_to_empty_config` now green!).
+
 ## Pending
+- **Commit Phase 3 locally** on branch `AI` (no push without approval).
+- **Automated light/dark screenshot check** (optional; requires Chrome remote debugging enabled).
+- **Phase 4:** 4 FastMCP servers + baseline single investigator agent (Gemini free tier → Groq fallback) + CI regression gate.
 - **Browser E2E testing of Step 2.7 (BLOCKED — not committed yet):** Chrome DevTools remote debugging is not enabled (`DevToolsActivePort` missing), so interactive browser verification of customer/admin screens, live WS notifications, lockdown, lock matrix, PDF export, and backup download could not run.
 - **Password rotation is still pending:** owner must rotate the DB password and `admin@fortress.com` password (still in git history) and run the read-only admin account check.
 - Approval of oversized frontend file split proposal (`Admin.jsx`, `Landing.jsx`, `AdminUserDetail.jsx`, `Dashboard.jsx`, `LockMatrix.jsx`).

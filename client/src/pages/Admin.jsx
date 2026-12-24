@@ -277,6 +277,13 @@ export default function Admin() {
           </div>
           <div className="flex items-center gap-4">
             <button
+              onClick={() => navigate("/admin/ai")}
+              className="px-4 py-2.5 rounded-xl font-bold text-[11px] uppercase tracking-wider border glass hover:border-[var(--brand-primary)] transition-all"
+              style={{ color: "var(--text-primary)", borderColor: "var(--border-default)" }}
+            >
+              AI Command Center
+            </button>
+            <button
               onClick={() => setShowDefconModal(true)}
               className={`px-5 py-2.5 rounded-xl font-bold text-[11px] uppercase tracking-wider text-white shadow-lg flex items-center gap-2 transition-all ${isSystemLocked ? "bg-emerald-600 hover:bg-emerald-500" : "bg-rose-600 hover:bg-rose-500 hover:scale-105"}`}
             >

@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi.middleware import SlowAPIMiddleware
 
 from app.api.v1 import admin as admin_router
+from app.api.v1 import ai as ai_router
 from app.api.v1 import auth as auth_router
 from app.api.v1 import banking as banking_router
 from app.api.v1 import ws as ws_router
@@ -70,6 +71,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router.router)
     app.include_router(banking_router.router)
     app.include_router(admin_router.router)
+    app.include_router(ai_router.router)
     app.include_router(ws_router.router)
 
     @app.get("/health")

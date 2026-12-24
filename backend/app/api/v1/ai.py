@@ -1,0 +1,337 @@
+"""Phase 3 AI Command Center API routes + authenticated admin-only /ws/ai stream."""
+
+import uuid
+from datetime import datetime, timezone
+from typing import Any
+
+import jwt
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, Field
+from sqlalchemy import desc, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.v1.ws import _origin_allowed
+from app.core.database import get_db
+from app.core.security import AUTH_COOKIE_NAME, decode_access_token, require_admin
+from app.models.ai import AgentRun, AIAuditLog, EvalResult, EvalRun, ProposedAction
+from app.services.ai_stub_service import list_masked_accounts, run_stub_investigation
+from app.services.audit_anchor import save_audit_tip_anchor, verify_audit_tip_anchor
+from app.services.eval_runner import run_and_persist_stub_eval
+from app.services.ws_manager import ws_manager
+
+router = APIRouter(tags=["ai"])
+admin_ai = APIRouter(prefix="/api/admin/ai", tags=["ai"], dependencies=[Depends(require_admin)])
+
+
+class StartRunRequest(BaseModel):
+    account_id: str | None = None
+    simulate_fail: bool = False
+
+
+class RunStubEvalRequest(BaseModel):
+    version: str = Field(default="v0-stub", min_length=1, max_length=64)
+    limit: int = Field(default=15, ge=1, le=65)
+
+
+class ApprovalDecisionRequest(BaseModel):
+    decision: str = Field(..., pattern="^(APPROVED|REJECTED)$")
+    note: str | None = Field(default=None, max_length=500)
+
+
+@admin_ai.get("/accounts")
+async def get_masked_accounts(db: AsyncSession = Depends(get_db)) -> list[dict[str, Any]]:
+    return await list_masked_accounts(db)
+
+
+@admin_ai.get("/runs")
+async def get_runs(db: AsyncSession = Depends(get_db)) -> list[dict[str, Any]]:
+    rows = (
+        await db.execute(select(AgentRun).order_by(desc(AgentRun.started_at)).limit(25))
+    ).scalars().all()
+    return [
+        {
+            "id": str(r.id),
+            "target_account_masked": r.target_account_masked,
+            "status": r.status,
+            "summary": r.summary,
+            "evidence": r.evidence_json or [],
+            "demo": r.demo,
+            "started_at": r.started_at.isoformat() if r.started_at else None,
+            "finished_at": r.finished_at.isoformat() if r.finished_at else None,
+        }
+        for r in rows
+    ]
+
+
+@admin_ai.get("/runs/{run_id}/events")
+async def get_run_events(run_id: str, db: AsyncSession = Depends(get_db)) -> list[dict[str, Any]]:
+    rows = (
+        await db.execute(
+            select(AIAuditLog)
+            .where(AIAuditLog.run_id == run_id)
+            .order_by(AIAuditLog.seq.asc(), AIAuditLog.id.asc())
+        )
+    ).scalars().all()
+    return [
+        {
+            "run_id": r.run_id,
+            "seq": r.seq,
+            "timestamp": r.created_at.isoformat() if r.created_at else None,
+            "node": r.node,
+            "edge": r.edge,
+            "status": r.status,
+            "action": r.action,
+            "tool": r.tool,
+            "duration_ms": r.duration_ms,
+            "reason": r.reason,
+            "data_ref": r.data_ref,
+            "decision": r.decision,
+            "model_version": r.model_version,
+            "prompt_version": r.prompt_version,
+            "prev_hash": r.prev_hash,
+            "chain_hash": r.chain_hash,
+            "demo": r.demo,
+        }
+        for r in rows
+    ]
+
+
+@admin_ai.post("/runs")
+async def start_run(
+    payload: StartRunRequest,
+    admin: dict = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    return await run_stub_investigation(
+        db=db,
+        account_id_str=payload.account_id,
+        requested_by=str(admin["id"]),
+        simulate_fail=payload.simulate_fail,
+    )
+
+
+@admin_ai.get("/evals")
+async def get_evals(db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    runs = (
+        await db.execute(select(EvalRun).order_by(desc(EvalRun.created_at)).limit(20))
+    ).scalars().all()
+    all_results: list[dict[str, Any]] = []
+    failed_cases: list[dict[str, Any]] = []
+    if runs:
+        latest = runs[0]
+        res_rows = (
+            await db.execute(
+                select(EvalResult)
+                .where(EvalResult.eval_run_id == latest.id)
+                .order_by(EvalResult.id.asc())
+                .limit(200)
+            )
+        ).scalars().all()
+        all_results = [
+            {
+                "case_id": r.case_id,
+                "typology": r.typology,
+                "expected_risk": r.expected_risk,
+                "actual_risk": r.actual_risk,
+                "passed": bool(r.passed),
+                "score": float(r.score),
+                "latency_ms": int(r.latency_ms),
+                "reason": r.reason,
+                "version": latest.version,
+            }
+            for r in res_rows
+        ]
+        failed_cases = [r for r in all_results if not r["passed"]]
+    return {
+        "runs": [
+            {
+                "id": str(r.id),
+                "version": r.version,
+                "runner_type": r.runner_type,
+                "model_version": r.model_version,
+                "prompt_version": r.prompt_version,
+                "case_count": r.case_count,
+                "passed_count": r.passed_count,
+                "failed_count": r.failed_count,
+                "accuracy": float(r.accuracy),
+                "relevance": float(r.relevance),
+                "consistency": float(r.consistency),
+                "total_cost_usd": float(r.total_cost_usd),
+                "avg_latency_ms": r.avg_latency_ms,
+                "demo": r.demo,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in runs
+        ],
+        "results": all_results,
+        "failed_cases": failed_cases,
+    }
+
+
+@admin_ai.post("/evals/run-stub")
+async def trigger_stub_eval(
+    payload: RunStubEvalRequest,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    result = await run_and_persist_stub_eval(db, version=payload.version, limit=payload.limit)
+    await save_audit_tip_anchor(db)
+    return result
+
+
+@admin_ai.get("/audit")
+async def get_ai_audit(db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    anchor = await verify_audit_tip_anchor(db)
+    rows = (
+        await db.execute(select(AIAuditLog).order_by(desc(AIAuditLog.id)).limit(40))
+    ).scalars().all()
+    return {
+        "anchor": anchor,
+        "entries": [
+            {
+                "id": r.id,
+                "run_id": r.run_id,
+                "seq": r.seq,
+                "actor": r.actor,
+                "node": r.node,
+                "edge": r.edge,
+                "status": r.status,
+                "action": r.action,
+                "tool": r.tool,
+                "data_ref": r.data_ref,
+                "decision": r.decision,
+                "reason": r.reason,
+                "model_version": r.model_version,
+                "prompt_version": r.prompt_version,
+                "duration_ms": r.duration_ms,
+                "demo": r.demo,
+                "prev_hash": r.prev_hash,
+                "chain_hash": r.chain_hash,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in rows
+        ],
+    }
+
+
+@admin_ai.post("/audit/anchor")
+async def refresh_audit_anchor(db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    return await save_audit_tip_anchor(db)
+
+
+@admin_ai.get("/approvals")
+async def get_approvals(db: AsyncSession = Depends(get_db)) -> list[dict[str, Any]]:
+    rows = (
+        await db.execute(select(ProposedAction).order_by(desc(ProposedAction.created_at)).limit(50))
+    ).scalars().all()
+    return [
+        {
+            "id": str(r.id),
+            "run_id": str(r.run_id) if r.run_id else None,
+            "target_masked": r.target_masked,
+            "action_type": r.action_type,
+            "stated_reason": r.stated_reason,
+            "evidence": r.evidence_json or [],
+            "status": r.status,
+            "decided_by": r.decided_by,
+            "decided_at": r.decided_at.isoformat() if r.decided_at else None,
+            "decision_note": r.decision_note,
+            "demo": r.demo,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in rows
+    ]
+
+
+@admin_ai.post("/approvals/{action_id}/decision")
+async def decide_approval(
+    action_id: str,
+    payload: ApprovalDecisionRequest,
+    admin: dict = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    try:
+        uid = uuid.UUID(action_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid approval ID") from exc
+
+    row = await db.scalar(
+        select(ProposedAction)
+        .where(ProposedAction.id == uid)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Proposed action not found")
+    if row.status != "PENDING":
+        raise HTTPException(status_code=409, detail=f"Action already {row.status}")
+
+    row.status = payload.decision
+    row.decided_by = str(admin["id"])
+    row.decided_at = datetime.now(timezone.utc)
+    row.decision_note = payload.note
+
+    db.add(
+        AIAuditLog(
+            run_id=str(row.run_id or row.id),
+            seq=99,
+            actor=str(admin["id"]),
+            node="human_approval",
+            edge=None,
+            status="done",
+            action=f"HUMAN_{payload.decision}",
+            tool="rbac_approval",
+            data_ref=row.target_masked,
+            decision=payload.decision,
+            reason=payload.note or f"Admin marked proposed action {payload.decision}.",
+            model_version="human",
+            prompt_version="n/a",
+            duration_ms=0,
+            demo=row.demo,
+        )
+    )
+    await db.commit()
+    return {
+        "id": str(row.id),
+        "status": row.status,
+        "decided_by": row.decided_by,
+        "decided_at": row.decided_at.isoformat() if row.decided_at else None,
+        "decision_note": row.decision_note,
+    }
+
+
+@router.websocket("/ws/ai")
+async def ai_websocket(websocket: WebSocket) -> None:
+    origin = websocket.headers.get("origin")
+    if not _origin_allowed(origin):
+        await websocket.close(code=1008, reason="Origin not allowed")
+        return
+
+    token = websocket.cookies.get(AUTH_COOKIE_NAME)
+    if not token:
+        await websocket.close(code=1008, reason="Unauthorized")
+        return
+
+    try:
+        payload = decode_access_token(token)
+        user_id = str(payload["id"])
+        role = str(payload["role"])
+        exp = int(payload.get("exp", 0))
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
+        await websocket.close(code=1008, reason="Invalid or expired token")
+        return
+
+    if role != "ADMIN":
+        await websocket.close(code=1008, reason="Forbidden: admin only")
+        return
+
+    await ws_manager.connect(websocket, user_id=user_id, role=role, exp=exp)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        ws_manager.disconnect(websocket)
+
+
+router.include_router(admin_ai)
