@@ -69,10 +69,23 @@ Updated after every phase.
   - Rebuilt **AI Command Center** (`/admin/ai`) modularly under `client/src/components/ai/{shared,hooks,live,pipeline,evals,audit,approvals}/` (every file < 200 lines) styled strictly with FortressLedger's existing tokens/Navbar/cards/buttons, interactive `AccountPicker`, single queue-driven playback engine (`timings.js`, amber→green/red, `0.5x/1x/2x`, pause/replay), enlarged centered system map with active-process spotlight fade, mobile vertical map, sticky tabs, compact gauges, and all-typology eval board. Removed the 5 superseded draft files.
   - Verified: `npm --prefix client run build` **passed (13.54s)**; `pytest tests/test_phase3_audit_and_ai.py tests/test_step2_1_setup.py -v` **10/10 passed** (including `test_model_names_default_to_empty_config` now green!).
 
+- **Phase 4 — 4 FastMCP Servers, Baseline Single Agent & CI Regression Gate (branch `AI`, READY TO COMMIT):**
+  - Pinned verified versions in `backend/requirements.txt`: `fastmcp==4.2.10`, `groq==1.7.0`, `google-genai==3.12.0`.
+  - Built 4 FastMCP servers under `backend/app/mcp/`:
+    - `ledger_server.py` (read-only `SET TRANSACTION READ ONLY`, optional `READONLY_DATABASE_URL`, static parameterized SQL, PII-masked).
+    - `files_server.py` (single-folder allowlist `backend/data/policies/`, blocks traversal/separators/non-text extensions; added 2 synthetic AML policy docs).
+    - `web_server.py` (template-only queries, blocks emails/account numbers/known customer values; `WEB_SEARCH_ENABLED=false` by default — no paid billing).
+    - `api_server.py` (GET-only HTTPS allowlist `ALLOWED_API_HOSTS`, blocks localhost/IPs/SSRF/non-GET).
+    - `registry.py` (runtime `list_tools()` discovery, code-enforced `ADMIN` role guard, `<untrusted_tool_output>` wrapper).
+  - Built `llm_client.py` (Gemini free tier → Groq free tier fallback, model names from config) and `investigator_agent.py` (step/call/time limits, never sees labels, persists every event to append-only `ai_audit_logs` FIRST then emits over `/ws/ai`, proposes actions only).
+  - Wired `GET /api/admin/ai/tools` and `mode: "real" | "stub"` on `POST /api/admin/ai/runs`; updated `ActivityFeed.jsx` Details view (`model_version`, `evidence`, `tool`, `duration_ms`, `reason`, masked `ref`) and `AICommandCenter.jsx`.
+  - Updated `eval_runner.py` + `scripts/run_evals.py` (`--real` + `--gate-min-accuracy`) and `.github/workflows/evals.yml` regression gate (verified: `0.70` → exit `0`, `0.99` → exit `1`).
+  - Retired the 3 legacy Node parity tests in favor of pure PostgreSQL (`TEST_DATABASE_URL`) FastAPI contract tests; isolated test anchor file in `conftest.py`; removed `DELETE FROM audit_logs` teardowns (append-only trigger untouched); committed as `66c6926`.
+  - Verified: `pytest tests/test_phase4_mcp_and_agent.py tests/test_phase3_audit_and_ai.py tests/test_step2_1_setup.py -v` **17/17 passed**; `npm --prefix client run build` **passed** (`46.57s`).
+
 ## Pending
-- **Commit Phase 3 locally** on branch `AI` (no push without approval).
-- **Automated light/dark screenshot check** (optional; requires Chrome remote debugging enabled).
-- **Phase 4:** 4 FastMCP servers + baseline single investigator agent (Gemini free tier → Groq fallback) + CI regression gate.
+- **User setup for live Phase 4 runs:** Optionally set `LLM_MODEL` (e.g. `gemini-2.5-flash`), `GROQ_MODEL` (e.g. `llama-3.1-8b-instant`), and a dedicated `READONLY_DATABASE_URL` role in `backend/.env`. Web search remains disabled (`WEB_SEARCH_ENABLED=false`) since paid search billing is avoided.
+- **Phase 5:** `pgvector` RAG over AML policies/documents + 5 guardrails.
 - **Browser E2E testing of Step 2.7 (BLOCKED — not committed yet):** Chrome DevTools remote debugging is not enabled (`DevToolsActivePort` missing), so interactive browser verification of customer/admin screens, live WS notifications, lockdown, lock matrix, PDF export, and backup download could not run.
 - **Password rotation is still pending:** owner must rotate the DB password and `admin@fortress.com` password (still in git history) and run the read-only admin account check.
 - Approval of oversized frontend file split proposal (`Admin.jsx`, `Landing.jsx`, `AdminUserDetail.jsx`, `Dashboard.jsx`, `LockMatrix.jsx`).

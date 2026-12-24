@@ -63,8 +63,15 @@ export default function ActivityFeed({ events, activePhase, finished }) {
                   className="mt-2.5 pt-2.5 border-t text-xs space-y-1"
                   style={{ borderColor: "var(--border-default)", color: "var(--text-secondary)" }}
                 >
-                  <div><span className="font-bold">Module:</span> {nodeLabel}{e.tool ? ` · Tool: ${e.tool}` : ""}</div>
+                  <div>
+                    <span className="font-bold">Module:</span> {nodeLabel}
+                    {e.tool ? ` · Tool: ${e.tool}` : ""}
+                    {e.model_version ? ` · Model: ${e.model_version}` : ""}
+                  </div>
                   {e.reason && <div><span className="font-bold">Reason:</span> {e.reason}</div>}
+                  {e.evidence?.length > 0 && (
+                    <div className="font-mono"><span className="font-sans font-bold">Evidence:</span> {e.evidence.join(", ")}</div>
+                  )}
                   {e.data_ref && <div className="font-mono break-all"><span className="font-sans font-bold">Ref:</span> {e.data_ref}</div>}
                 </div>
               </details>

@@ -14,9 +14,11 @@ from app.api.v1.ws import _origin_allowed
 from app.core.database import get_db
 from app.core.security import AUTH_COOKIE_NAME, decode_access_token, require_admin
 from app.models.ai import AgentRun, AIAuditLog, EvalResult, EvalRun, ProposedAction
+from app.mcp.registry import discover_all_tools
 from app.services.ai_stub_service import list_masked_accounts, run_stub_investigation
 from app.services.audit_anchor import save_audit_tip_anchor, verify_audit_tip_anchor
 from app.services.eval_runner import run_and_persist_stub_eval
+from app.services.investigator_agent import run_real_investigation
 from app.services.ws_manager import ws_manager
 
 router = APIRouter(tags=["ai"])
@@ -26,6 +28,7 @@ admin_ai = APIRouter(prefix="/api/admin/ai", tags=["ai"], dependencies=[Depends(
 class StartRunRequest(BaseModel):
     account_id: str | None = None
     simulate_fail: bool = False
+    mode: str = Field(default="stub", pattern="^(stub|real)$")
 
 
 class RunStubEvalRequest(BaseModel):
@@ -36,6 +39,11 @@ class RunStubEvalRequest(BaseModel):
 class ApprovalDecisionRequest(BaseModel):
     decision: str = Field(..., pattern="^(APPROVED|REJECTED)$")
     note: str | None = Field(default=None, max_length=500)
+
+
+@admin_ai.get("/tools")
+async def get_discovered_tools() -> list[dict[str, Any]]:
+    return await discover_all_tools()
 
 
 @admin_ai.get("/accounts")
@@ -102,6 +110,13 @@ async def start_run(
     admin: dict = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
+    if payload.mode == "real" and not payload.simulate_fail:
+        return await run_real_investigation(
+            db=db,
+            account_id_str=payload.account_id,
+            requested_by=str(admin["id"]),
+            caller_role=str(admin["role"]),
+        )
     return await run_stub_investigation(
         db=db,
         account_id_str=payload.account_id,

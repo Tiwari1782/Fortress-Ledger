@@ -46,13 +46,20 @@ export default function AICommandCenter() {
       const res = await api.post("/admin/ai/runs", {
         account_id: activeAccountId,
         simulate_fail: simulateFail,
+        mode: simulateFail ? "stub" : "real",
       });
       setCaseFile(res.data);
       if (res.data?.id) {
         await stream.loadRunEvents(res.data.id);
       }
       refresh();
-      toast.success(simulateFail ? "Simulated failure logged." : "Investigation complete (Demo data).");
+      toast.success(
+        simulateFail
+          ? "Simulated failure logged."
+          : res.data?.fell_back
+            ? `Complete via fallback (${res.data.model_used}).`
+            : `Investigation complete (${res.data?.model_used || "real agent"}).`
+      );
     } catch (err) {
       toast.error(err.response?.data?.detail || "Failed to start investigation.");
     } finally {

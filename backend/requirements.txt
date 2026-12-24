@@ -12,3 +12,6 @@ PyJWT==2.15.1
 bcrypt==5.1.0
 pytest==9.2.0
 httpx==0.29.0
+fastmcp==4.2.10
+groq==1.7.0
+google-genai==3.12.0

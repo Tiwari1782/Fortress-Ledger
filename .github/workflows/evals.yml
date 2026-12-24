@@ -1,4 +1,4 @@
-name: AI Evals (Phase 3 Stub)
+name: AI Evals & Regression Gate (Phase 4)
 
 on:
   push:
@@ -7,16 +7,16 @@ on:
     branches: [main]
 
 jobs:
-  stub-evals:
+  evals-gate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install minimal eval dependencies
+      - name: Install backend dependencies
         working-directory: backend
         run: pip install -r requirements.txt
-      - name: Run stubbed evaluation runner (regression gate enables in Phase 4)
+      - name: Run eval runner with CI regression gate (fails below threshold)
         working-directory: backend
-        run: python -m scripts.run_evals --stub --version ci-stub --limit 15
+        run: python -m scripts.run_evals --stub --version ci-gate --limit 15 --gate-min-accuracy 0.70

@@ -166,3 +166,135 @@ async def run_and_persist_stub_eval(
             if not r["passed"]
         ],
     }
+
+
+async def run_real_agent_evals(
+    version: str = "p4-baseline",
+    limit: int = 6,
+    dataset_path: Path | None = None,
+) -> dict[str, Any]:
+    """Run real Phase 4 investigator agent on fraud + normal accounts (never exposes labels).
+
+    Rate limits, timeouts, and errors count strictly as FAIL (never pass/skip).
+    """
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    from app.core.config import get_settings
+    from app.core.database import build_async_engine
+    from app.models.core import Account
+    from app.services.investigator_agent import run_real_investigation
+
+    cases = load_eval_cases(dataset_path=dataset_path, limit=max(1, limit))
+    engine = build_async_engine(get_settings().database_url)
+    sm = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+
+    results: list[dict[str, Any]] = []
+    run_id = uuid.uuid4()
+    total_latency = 0
+
+    try:
+        async with sm() as db:
+            # Map fraud account numbers outside the agent prompt strictly for grading.
+            fraud_accts = {a for c in cases for a in c.get("accounts", [])}
+            all_accts = (await db.execute(select(Account))).scalars().all()
+            acct_by_no = {a.account_no: a for a in all_accts}
+            normal_accts = [a for a in all_accts if a.account_no not in fraud_accts][:2]
+
+            # Build balanced small evaluation set (fraud cases + normal controls).
+            eval_targets: list[tuple[str, str, str, Account]] = []
+            for c in cases:
+                if len(eval_targets) >= max(1, limit - len(normal_accts)):
+                    break
+                acct_no = (c.get("accounts") or [None])[0]
+                acc = acct_by_no.get(acct_no)
+                if acc is not None:
+                    eval_targets.append((c["case_id"], c["typology"], c.get("expected_risk", "HIGH"), acc))
+            for idx, n_acc in enumerate(normal_accts):
+                eval_targets.append((f"NORMAL-{idx + 1:02d}", "NORMAL_CONTROL", "LOW", n_acc))
+
+            for case_id, typology, expected_risk, acc in eval_targets:
+                t0 = time.perf_counter()
+                try:
+                    out = await run_real_investigation(
+                        db=db,
+                        account_id_str=str(acc.id),
+                        requested_by="eval-runner",
+                        caller_role="ADMIN",
+                    )
+                    dur = int((time.perf_counter() - t0) * 1000)
+                    total_latency += dur
+                    actual = str(out.get("risk_level", "ERROR")).upper()
+                    passed = out.get("status") == "DONE" and (
+                        (expected_risk == "HIGH" and actual in {"HIGH", "MEDIUM"})
+                        or (expected_risk == "LOW" and actual == "LOW")
+                    )
+                    reason = out.get("summary") or "Evaluated by real agent."
+                except Exception as exc:
+                    dur = int((time.perf_counter() - t0) * 1000)
+                    total_latency += dur
+                    actual = "ERROR"
+                    passed = False
+                    reason = f"Failed/rate-limited (counted as FAIL): {type(exc).__name__}: {str(exc)[:160]}"
+
+                results.append(
+                    {
+                        "case_id": case_id,
+                        "typology": typology,
+                        "expected_risk": expected_risk,
+                        "actual_risk": actual,
+                        "passed": passed,
+                        "score": Decimal("1.0000") if passed else Decimal("0.0000"),
+                        "latency_ms": dur,
+                        "reason": reason,
+                    }
+                )
+
+            total = len(results)
+            passed_count = sum(1 for r in results if r["passed"])
+            failed_count = total - passed_count
+            accuracy = (
+                (Decimal(passed_count) / Decimal(total)).quantize(Decimal("0.0001"))
+                if total
+                else Decimal("0.0000")
+            )
+            avg_lat = int(total_latency / total) if total else 0
+
+            db.add(
+                EvalRun(
+                    id=run_id,
+                    version=version,
+                    runner_type="real",
+                    model_version=(get_settings().llm_model or "gemini-2.5-flash")[:64],
+                    prompt_version="p4-single-v1",
+                    case_count=total,
+                    passed_count=passed_count,
+                    failed_count=failed_count,
+                    accuracy=accuracy,
+                    relevance=accuracy,
+                    consistency=accuracy,
+                    total_cost_usd=Decimal("0.0000"),
+                    avg_latency_ms=avg_lat,
+                    demo=False,
+                )
+            )
+            await db.flush()
+            for r in results:
+                db.add(EvalResult(eval_run_id=run_id, **r))
+            await db.commit()
+
+            return {
+                "id": str(run_id),
+                "version": version,
+                "runner_type": "real",
+                "case_count": total,
+                "passed_count": passed_count,
+                "failed_count": failed_count,
+                "accuracy": float(accuracy),
+                "total_cost_usd": 0.0,
+                "avg_latency_ms": avg_lat,
+                "demo": False,
+                "failed_cases": [r["case_id"] for r in results if not r["passed"]],
+            }
+    finally:
+        await engine.dispose()
