@@ -241,13 +241,16 @@ async def get_ai_audit(db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
 
 @admin_ai.post("/audit/anchor")
 async def refresh_audit_anchor(db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
-    return await save_audit_tip_anchor(db)
+    res = await save_audit_tip_anchor(db)
+    if res.get("status") == "BLOCKED_TAMPERED":
+        raise HTTPException(status_code=409, detail=res.get("error") or "Anchor update blocked: tampering detected.")
+    return res
 
 
 @admin_ai.get("/approvals")
 async def get_approvals(db: AsyncSession = Depends(get_db)) -> list[dict[str, Any]]:
     rows = (
-        await db.execute(select(ProposedAction).order_by(desc(ProposedAction.created_at)).limit(50))
+        await db.execute(select(ProposedAction).order_by(desc(ProposedAction.created_at)).limit(100))
     ).scalars().all()
     run_ids = [str(r.run_id) for r in rows if r.run_id]
     prompt_by_run: dict[str, str] = {}
@@ -263,10 +266,18 @@ async def get_approvals(db: AsyncSession = Depends(get_db)) -> list[dict[str, An
             if rid not in prompt_by_run and pv:
                 prompt_by_run[rid] = pv
 
+    # One open proposal per account: newer PENDING supersedes older PENDING non-destructively.
+    seen_open_account: set[str] = set()
     out: list[dict[str, Any]] = []
     for r in rows:
         pv = prompt_by_run.get(str(r.run_id)) if r.run_id else None
         is_outdated = (not r.demo) and (pv != CURRENT_PROMPT_VERSION)
+        superseded = False
+        if r.status == "PENDING" and not is_outdated:
+            if r.target_masked in seen_open_account:
+                superseded = True
+            else:
+                seen_open_account.add(r.target_masked)
         out.append(
             {
                 "id": str(r.id),
@@ -278,10 +289,11 @@ async def get_approvals(db: AsyncSession = Depends(get_db)) -> list[dict[str, An
                 "status": r.status,
                 "prompt_version": pv,
                 "outdated": is_outdated,
+                "superseded": superseded,
                 "outdated_reason": (
                     f"Generated under {pv or 'older prompt'} before loop-filter & false-alarm fix (audit history preserved)."
                     if is_outdated
-                    else None
+                    else ("Superseded by a newer proposal for this account." if superseded else None)
                 ),
                 "decided_by": r.decided_by,
                 "decided_at": r.decided_at.isoformat() if r.decided_at else None,
