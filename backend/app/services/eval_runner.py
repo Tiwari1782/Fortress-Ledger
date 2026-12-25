@@ -405,7 +405,7 @@ async def run_real_agent_evals(
                     version=version,
                     runner_type="real",
                     model_version=cfg_model[:64],
-                    prompt_version="p4-react-v3",
+                    prompt_version="p4-react-v4",
                     case_count=total,
                     passed_count=passed_count,
                     failed_count=failed_count,

@@ -109,6 +109,13 @@ Updated after every phase.
       - `p4-v3-dev` (`dev`, 6): **`5/6` (`0.8333`)**, `false_alarms=0`, `missed_fraud=1` (`FRAUD-TRAVEL-01`), `incomplete=0`, `rate_limit=0`, avg latency `44,736ms`.
       - `p4-v3-heldout-v2` (`held_out_v2`, 6): **`5/6` (`0.8333`)**, `false_alarms=0`, `missed_fraud=1` (`FRAUD-TRAVEL-04`), `incomplete=0`, `rate_limit=0`, avg latency `32,068ms`.
     - Verified: `tests/test_phase4_mcp_and_agent.py` **`12/12 passed`** (`40.14s`), `npm --prefix client run build` **passed** (`15.39s`).
+  - **Part 2 — Restyled Approvals tab (committed separately as `f4d14da`):**
+    - Modularized `client/src/components/ai/approvals/{approvalHelpers.js,ApprovalEvidence.jsx,ApprovalCard.jsx,ApprovalsView.jsx}` and wired `View investigation` + `loading`/`error` in `AICommandCenter.jsx`.
+    - Added 4 clickable summary tiles (`Pending`, `High Risk (Current)`, `Approved`, `Rejected`), status & risk filters, sorting, risk-colored case-file cards, readable icon evidence chips (highlighting only risk-raising signals), real-data-only money-loop diagram, solid Approve / outlined Reject with inline confirmation note, and spring stamp animation.
+  - **Spatial/Fraud Follow-up Guard (`p4-react-v4`, tested on `dev` only):**
+    - Enforced in code + prompt (`investigator_agent.py`): any `spatial_log_hits > 0` or `fraud_summary_hits > 0` blocks premature verdict before calling at least one further tool (`REQUIRE_MORE_EVIDENCE`), and impossible travel cannot be rated `LOW` without explaining evidence.
+    - Verified on **`dev` only** (`p4-v4-dev`, limit=6): **`6/6` (`1.0000` accuracy)**, `false_alarms=0`, `missed_fraud=0`, `incomplete=0`, `rate_limit=0`, avg latency `50,578ms`, cost `$0.00` (did not tune to or run `held_out`/`held_out_v2`).
+    - Verified: `tests/test_phase4_mcp_and_agent.py` **`13/13 passed`** (`51.07s`), `npm --prefix client run build` **passed** (`17.85s`).
 
 ## Pending
 - **User setup for live Phase 4 runs:** Optionally set `LLM_MODEL` (e.g. `gemini-2.5-flash`), `GROQ_MODEL` (e.g. `llama-3.1-8b-instant`), and a dedicated `READONLY_DATABASE_URL` role in `backend/.env`. Web search remains disabled (`WEB_SEARCH_ENABLED=false`) since paid search billing is avoided.

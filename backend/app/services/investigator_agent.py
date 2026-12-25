@@ -51,7 +51,7 @@ def _node_for_server(server_key: str) -> str:
     }.get(server_key, "orchestrator")
 
 
-CURRENT_PROMPT_VERSION = "p4-react-v3"
+CURRENT_PROMPT_VERSION = "p4-react-v4"
 
 
 def _build_step_prompt(
@@ -76,13 +76,16 @@ def _build_step_prompt(
         "(e.g. account summary, recent transactions, laundering loops).\n"
         "- Do not repeat a tool call with the same arguments.\n"
         "- Risk rubric based strictly on tool output:\n"
+        "  * MANDATORY FOLLOW-UP: If spatial_log_hits > 0 or fraud_summary_hits > 0, you MUST call "
+        "at least one further tool (e.g. get_recent_transactions or check_laundering_loops) before issuing a verdict.\n"
+        "  * Impossible travel (spatial_log_hits > 0) must NOT be rated LOW without concrete evidence explaining why it is benign.\n"
         "  * LOW: no near-10k structuring, no fraud_summary hits, no spatial_log hits, "
         "suspicious_loops_found == 0, and ordinary transaction pace. Open chains alone are normal.\n"
-        "  * MEDIUM: a single isolated indicator (for example, suspicious_loops_found > 0 with NO "
-        "other red flags). A loop alone must NEVER be rated HIGH.\n"
+        "  * MEDIUM: a single isolated indicator (for example, suspicious_loops_found > 0 or "
+        "spatial_log_hits > 0 with NO other corroborating red flags). A loop alone must NEVER be rated HIGH.\n"
         "  * HIGH: strong or multiple corroborating red flags (e.g. fraud_summary_hits > 0, "
-        "spatial_log_hits > 0, near_10k_out >= 2, FROZEN status with hits, or suspicious_loops_found > 0 "
-        "CORROBORATED by at least one other red flag).\n\n"
+        "spatial_log_hits > 0 with supporting anomaly, near_10k_out >= 2, FROZEN status with hits, "
+        "or suspicious_loops_found > 0 CORROBORATED by at least one other red flag).\n\n"
         f"Observations so far:\n{obs}\n\n"
         "Respond ONLY with a single valid JSON object in ONE of these two shapes:\n"
         '1) Call a tool:\n{"action":"call_tool","tool":"<exact tool name>","arguments":{...},"reason":"short plain-English reason"}\n'
@@ -223,6 +226,9 @@ async def run_real_investigation(
     history: list[str] = []
     evidence_tags: list[str] = [f"account:{masked}"]
     final_data: dict[str, Any] | None = None
+    observed_spatial_hits = 0
+    observed_fraud_hits = 0
+    followup_requested = False
 
     for step in range(max_steps):
         if time.monotonic() > deadline:
@@ -346,11 +352,13 @@ async def run_real_investigation(
                 tag = f"{tool_name}:ok"
                 if tool_name == "get_account_summary" and isinstance(raw_out, dict):
                     tag = f"tx_count:{raw_out.get('tx_count', 0)}"
+                    observed_fraud_hits = max(observed_fraud_hits, int(raw_out.get("fraud_summary_hits") or 0))
+                    observed_spatial_hits = max(observed_spatial_hits, int(raw_out.get("spatial_log_hits") or 0))
                     evidence_tags.extend(
                         [
                             f"near_10k:{raw_out.get('near_10k_out', 0)}",
-                            f"fraud_summary:{raw_out.get('fraud_summary_hits', 0)}",
-                            f"spatial_logs:{raw_out.get('spatial_log_hits', 0)}",
+                            f"fraud_summary:{observed_fraud_hits}",
+                            f"spatial_logs:{observed_spatial_hits}",
                         ]
                     )
                 elif tool_name == "check_laundering_loops" and isinstance(raw_out, dict):
@@ -392,6 +400,33 @@ async def run_real_investigation(
                     model_version=active_model,
                     decision="TOOL_ERROR",
                 )
+            continue
+
+        # Code-enforced guard: any spatial or fraud hit requires further tool investigation before verdict.
+        has_alert_hit = (observed_spatial_hits > 0) or (observed_fraud_hits > 0)
+        if has_alert_hit and tool_calls_used < 2 and remaining > 0 and step < (max_steps - 1) and not followup_requested:
+            followup_requested = True
+            await emit_and_persist(
+                node="orchestrator",
+                edge=None,
+                status="thinking",
+                action="Requiring follow-up tool before verdict",
+                tool=None,
+                duration_ms=0,
+                reason=(
+                    f"Detected fraud_summary_hits={observed_fraud_hits}, spatial_log_hits={observed_spatial_hits}; "
+                    "policy requires inspecting further tools before finalizing."
+                ),
+                data_ref=f"tools_used={tool_calls_used}",
+                model_version=active_model,
+                decision="REQUIRE_MORE_EVIDENCE",
+            )
+            history.append(
+                "<system_guard>You MUST call at least one additional tool "
+                "(e.g. get_recent_transactions or check_laundering_loops) because "
+                f"fraud_summary_hits={observed_fraud_hits} or spatial_log_hits={observed_spatial_hits}. "
+                "Do not rate impossible travel LOW without evidence explaining it.</system_guard>"
+            )
             continue
 
         # Final decision from LLM
