@@ -230,12 +230,15 @@ async def run_real_agent_evals(
     limit: int = 6,
     split: str = "dev",
     dataset_path: Path | None = None,
+    batch_size: int = 0,
+    resume_path: Path | None = None,
 ) -> dict[str, Any]:
     """Run real Phase 4 investigator agent on fraud + normal accounts (never exposes labels).
 
-    - `split`: "dev" | "held_out" | "all" (disjoint fraud + normal control pools).
-    - Rate limits, timeouts, and errors count strictly as FAIL (never pass/skip).
-    - Every failed case records tools_called, actual answer, and failure cause.
+    - Supports explicit `split` tags in `eval_suite_v2.json` (`dev` / `held_out_frozen`)
+      as well as legacy `seeded_fraud_labels.json` splits.
+    - Supports `batch_size` and `resume_path` checkpointing for free-tier rate limits.
+    - Rate limits, timeouts, skipped, and errored cases NEVER count as passes.
     """
     from sqlalchemy import select
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -243,11 +246,23 @@ async def run_real_agent_evals(
     from app.core.config import get_settings
     from app.core.database import build_async_engine
     from app.models.core import Account
+    from app.services.eval_metrics import compute_binary_metrics
     from app.services.investigator_agent import run_real_investigation
 
     all_cases = load_eval_cases(dataset_path=dataset_path, limit=0)
-    fraud_accts = {a for c in all_cases for a in c.get("accounts", [])}
-    split_cases = split_eval_cases(all_cases, split=split)
+    fraud_accts = {
+        a for c in all_cases if c.get("typology") != "NORMAL_CONTROL" for a in c.get("accounts", [])
+    }
+    has_explicit_split = any("split" in c for c in all_cases)
+    if has_explicit_split:
+        split_cases = [c for c in all_cases if split == "all" or c.get("split") == split]
+    else:
+        split_cases = split_eval_cases(all_cases, split=split)
+
+    checkpoint: dict[str, dict[str, Any]] = {}
+    if resume_path and resume_path.exists():
+        loaded = json.loads(resume_path.read_text(encoding="utf-8"))
+        checkpoint = {r["case_id"]: r for r in loaded.get("results", [])}
 
     engine = build_async_engine(get_settings().database_url)
     sm = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
@@ -260,60 +275,89 @@ async def run_real_agent_evals(
     missed_fraud = 0
     incomplete_count = 0
     rate_limit_count = 0
+    batch_executed = 0
 
     try:
         async with sm() as db:
             # Map accounts outside the agent prompt strictly for grading.
             all_accts = (await db.execute(select(Account).order_by(Account.account_no.asc()))).scalars().all()
             acct_by_no = {a.account_no: a for a in all_accts}
-            all_normals = [a for a in all_accts if a.account_no not in fraud_accts]
-            if split == "dev":
-                normal_pool = all_normals[0::4]
-            elif split == "held_out":
-                normal_pool = all_normals[1::4]
-            elif split == "held_out_v2":
-                normal_pool = all_normals[3::4]
-            else:
-                normal_pool = all_normals
-
-            n_normals = min(2, max(1, limit // 3), len(normal_pool))
-            n_fraud = max(1, limit - n_normals)
             eval_targets: list[tuple[str, str, str, Account]] = []
 
-            # Pick diverse typologies in round-robin order for small limits.
-            seen_ids: set[str] = set()
-            by_typ: dict[str, list[dict[str, Any]]] = {}
-            for c in split_cases:
-                by_typ.setdefault(str(c.get("typology", "UNKNOWN")), []).append(c)
-            typ_keys = sorted(by_typ.keys())
-            round_idx = 0
-            while len(eval_targets) < n_fraud and typ_keys:
-                added_any = False
-                for tk in typ_keys:
-                    if len(eval_targets) >= n_fraud:
-                        break
-                    grp = by_typ[tk]
-                    if round_idx < len(grp):
-                        c = grp[round_idx]
-                        acct_no = (c.get("accounts") or [None])[0]
-                        acc = acct_by_no.get(acct_no)
-                        if acc is not None and c["case_id"] not in seen_ids:
-                            seen_ids.add(c["case_id"])
-                            eval_targets.append((c["case_id"], c["typology"], c.get("expected_risk", "HIGH"), acc))
-                            added_any = True
-                if not added_any:
-                    break
-                round_idx += 1
+            if has_explicit_split:
+                target_pool = split_cases[:limit] if limit > 0 else split_cases
+                for c in target_pool:
+                    acct_no = (c.get("accounts") or [None])[0]
+                    acc = acct_by_no.get(acct_no)
+                    if acc is not None:
+                        eval_targets.append((c["case_id"], c["typology"], c.get("expected_risk", "HIGH"), acc))
+            else:
+                all_normals = [a for a in all_accts if a.account_no not in fraud_accts]
+                if split == "dev":
+                    normal_pool = all_normals[0::4]
+                elif split == "held_out":
+                    normal_pool = all_normals[1::4]
+                elif split == "held_out_v2":
+                    normal_pool = all_normals[3::4]
+                else:
+                    normal_pool = all_normals
 
-            prefix = (
-                "DEV-NORMAL" if split == "dev"
-                else ("HO2-NORMAL" if split == "held_out_v2"
-                      else ("HO-NORMAL" if split == "held_out" else "NORMAL"))
-            )
-            for idx, n_acc in enumerate(normal_pool[:n_normals]):
-                eval_targets.append((f"{prefix}-{idx + 1:02d}", "NORMAL_CONTROL", "LOW", n_acc))
+                n_normals = min(2, max(1, limit // 3), len(normal_pool))
+                n_fraud = max(1, limit - n_normals)
+                seen_ids: set[str] = set()
+                by_typ: dict[str, list[dict[str, Any]]] = {}
+                for c in split_cases:
+                    by_typ.setdefault(str(c.get("typology", "UNKNOWN")), []).append(c)
+                typ_keys = sorted(by_typ.keys())
+                round_idx = 0
+                while len(eval_targets) < n_fraud and typ_keys:
+                    added_any = False
+                    for tk in typ_keys:
+                        if len(eval_targets) >= n_fraud:
+                            break
+                        grp = by_typ[tk]
+                        if round_idx < len(grp):
+                            c = grp[round_idx]
+                            acct_no = (c.get("accounts") or [None])[0]
+                            acc = acct_by_no.get(acct_no)
+                            if acc is not None and c["case_id"] not in seen_ids:
+                                seen_ids.add(c["case_id"])
+                                eval_targets.append((c["case_id"], c["typology"], c.get("expected_risk", "HIGH"), acc))
+                                added_any = True
+                    if not added_any:
+                        break
+                    round_idx += 1
+
+                prefix = (
+                    "DEV-NORMAL" if split == "dev"
+                    else ("HO2-NORMAL" if split == "held_out_v2"
+                          else ("HO-NORMAL" if split == "held_out" else "NORMAL"))
+                )
+                for idx, n_acc in enumerate(normal_pool[:n_normals]):
+                    eval_targets.append((f"{prefix}-{idx + 1:02d}", "NORMAL_CONTROL", "LOW", n_acc))
 
             for case_id, typology, expected_risk, acc in eval_targets:
+                if case_id in checkpoint:
+                    prev = checkpoint[case_id]
+                    results.append(
+                        {
+                            "case_id": prev["case_id"],
+                            "typology": prev["typology"],
+                            "expected_risk": prev["expected_risk"],
+                            "actual_risk": prev["actual_risk"],
+                            "passed": bool(prev["passed"]),
+                            "score": Decimal(str(prev["score"])),
+                            "latency_ms": int(prev["latency_ms"]),
+                            "reason": prev["reason"],
+                        }
+                    )
+                    total_latency += int(prev["latency_ms"])
+                    continue
+
+                if batch_size > 0 and batch_executed >= batch_size:
+                    break
+                batch_executed += 1
+
                 t0 = time.perf_counter()
                 tools_called: list[str] = []
                 cause: str | None = None
@@ -387,16 +431,28 @@ async def run_real_agent_evals(
                             "reason": reason[:500],
                         }
                     )
+                if resume_path:
+                    resume_path.parent.mkdir(parents=True, exist_ok=True)
+                    resume_path.write_text(
+                        json.dumps(
+                            {
+                                "version": version,
+                                "split": split,
+                                "results": [
+                                    {**row, "score": float(row["score"])} for row in results
+                                ],
+                            },
+                            indent=2,
+                        ),
+                        encoding="utf-8",
+                    )
 
+            metrics = compute_binary_metrics(results)
             total = len(results)
-            passed_count = sum(1 for r in results if r["passed"])
-            failed_count = total - passed_count
-            accuracy = (
-                (Decimal(passed_count) / Decimal(total)).quantize(Decimal("0.0001"))
-                if total
-                else Decimal("0.0000")
-            )
-            avg_lat = int(total_latency / total) if total else 0
+            passed_count = metrics["passed_count"]
+            failed_count = metrics["failed_count"]
+            accuracy = Decimal(str(metrics["accuracy"] or 0)).quantize(Decimal("0.0001"))
+            avg_lat = metrics["avg_latency_ms"] or 0
             cfg_model = get_settings().llm_model.strip() or "gemini-2.5-flash"
 
             db.add(
@@ -436,8 +492,15 @@ async def run_real_agent_evals(
                 "incomplete_count": incomplete_count,
                 "rate_limit_count": rate_limit_count,
                 "accuracy": float(accuracy),
+                "precision": metrics["precision"],
+                "recall": metrics["recall"],
+                "f1": metrics["f1"],
+                "completion_rate": metrics["completion_rate"],
+                "p95_latency_ms": metrics["p95_latency_ms"],
                 "total_cost_usd": 0.0,
                 "avg_latency_ms": avg_lat,
+                "resumed_count": len(checkpoint),
+                "batch_executed": batch_executed,
                 "demo": False,
                 "failed_cases": failed_details,
             }
