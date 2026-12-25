@@ -22,7 +22,9 @@ import UserManagementPanel from "../components/admin/UserManagementPanel";
 import WindowAnalyticsPanel from "../components/admin/WindowAnalyticsPanel";
 import BackupPanel from "../components/admin/BackupPanel";
 import MvccSandboxPanel from "../components/admin/MvccSandboxPanel";
-import { Search, PowerOff } from "lucide-react";
+import AdminSidebar from "../components/admin/AdminSidebar";
+import AdminOverviewExtras from "../components/admin/AdminOverviewExtras";
+import { Menu, Search, PowerOff } from "lucide-react";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 20 },
@@ -48,6 +50,11 @@ export default function Admin() {
   const [inspectedAccount, setInspectedAccount] = useState(null);
   const [inspectError, setInspectError] = useState("");
   const [freezeTarget, setFreezeTarget] = useState(null);
+  const [activeSection, setActiveSection] = useState("overview");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [aiPendingCount, setAiPendingCount] = useState(0);
+  const [anchorStatus, setAnchorStatus] = useState("");
   const [isSystemLocked, setIsSystemLocked] = useState(false);
   const [showDefconModal, setShowDefconModal] = useState(false);
   const [auditChainResult, setAuditChainResult] = useState(null);
@@ -92,6 +99,8 @@ export default function Admin() {
       api.get("/admin/backup/info").then((res) => setBackupInfo(res.data)).catch((e) => console.error("Backup Info Error:", e));
       fetchPendingLoans();
       api.get("/admin/window-analytics").then((res) => setWindowData(res.data)).catch((e) => console.error("Window Analytics Error:", e));
+      api.get("/admin/ai/approvals").then((res) => setAiPendingCount((res.data || []).filter((a) => a.status === "PENDING").length)).catch(() => {});
+      api.get("/admin/ai/audit").then((res) => setAnchorStatus(res.data?.anchor?.status || "")).catch(() => {});
     } catch (err) {
       if (err.response && (err.response.status === 401 || err.response.status === 403)) logout();
     }
@@ -260,22 +269,64 @@ export default function Admin() {
       />
       <LiveTicker isSystemLocked={isSystemLocked} tickerData={tickerData} />
 
-      <div className="flex-1 w-full max-w-none px-6 lg:px-12 py-12">
+      <div className="flex flex-1 w-full">
+        <AdminSidebar
+          activeSection={activeSection}
+          onSelect={setActiveSection}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+          onOpenAi={() => navigate("/admin/ai")}
+          badges={{
+            fraud: (fraudSummary?.length || 0) + (alerts?.length || 0),
+            users: pendingLoans?.length || 0,
+            ai: aiPendingCount,
+          }}
+        />
+
+      <div className="flex-1 min-w-0 px-4 sm:px-6 lg:px-10 py-8 lg:py-10">
         <motion.div
           initial="hidden"
           animate="visible"
           variants={fadeUp}
-          className="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-4"
+          className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4"
         >
-          <div>
-            <h1 className="text-3xl font-extrabold flex items-center gap-3" style={{ color: "var(--text-primary)" }}>
-              <Search style={{ color: "var(--brand-primary)" }} /> Central Command
-            </h1>
-            <p className="text-sm mt-2 font-medium" style={{ color: "var(--text-secondary)" }}>
-              Live network surveillance and core ledger management.
-            </p>
+          <div className="flex items-start gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open admin menu"
+              className="lg:hidden mt-1 p-2.5 rounded-xl border glass"
+              style={{ borderColor: "var(--border-default)", color: "var(--text-primary)" }}
+            >
+              <Menu size={18} />
+            </button>
+            <div>
+              <h1 className="text-3xl font-extrabold flex items-center gap-3" style={{ color: "var(--text-primary)" }}>
+                <Search style={{ color: "var(--brand-primary)" }} /> Central Command
+              </h1>
+              <p className="text-sm mt-2 font-medium" style={{ color: "var(--text-secondary)" }}>
+                Live network surveillance and core ledger management.
+              </p>
+            </div>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            {anchorStatus && (
+              <div
+                className="flex items-center gap-2 px-3.5 py-2.5 rounded-full border glass"
+                style={{ borderColor: anchorStatus === "DRIFT" ? "rgba(225,29,72,0.5)" : "var(--border-default)" }}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    anchorStatus === "DRIFT" ? "bg-rose-500" : anchorStatus.startsWith("MATCH") ? "bg-emerald-500" : "bg-amber-500"
+                  }`}
+                />
+                <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
+                  Anchor: {anchorStatus}
+                </span>
+              </div>
+            )}
             <button
               onClick={() => setShowDefconModal(true)}
               className={`px-5 py-2.5 rounded-xl font-bold text-[11px] uppercase tracking-wider text-white shadow-lg flex items-center gap-2 transition-all ${isSystemLocked ? "bg-emerald-600 hover:bg-emerald-500" : "bg-rose-600 hover:bg-rose-500 hover:scale-105"}`}
@@ -297,106 +348,139 @@ export default function Admin() {
           </div>
         </motion.div>
 
-        <StatsRow stats={stats} isSystemLocked={isSystemLocked} fadeUp={fadeUp} />
-        <LiquidityAndMintRow
-          isSystemLocked={isSystemLocked}
-          displayFlow={displayFlow}
-          msg={msg}
-          supplyForm={supplyForm}
-          setSupplyForm={setSupplyForm}
-          handleSupplyCapital={handleSupplyCapital}
-          fadeUp={fadeUp}
-        />
-        <SecondaryAnalyticsRow
-          isSystemLocked={isSystemLocked}
-          displayDist={displayDist}
-          displayFlow={displayFlow}
-          fadeUp={fadeUp}
-        />
-        <InspectorAndLogsRow
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
-          handleInspect={handleInspect}
-          inspectError={inspectError}
-          inspectedAccount={inspectedAccount}
-          confirmFreeze={confirmFreeze}
-          alerts={alerts}
-          logs={logs}
-          isSystemLocked={isSystemLocked}
-          fadeUp={fadeUp}
-        />
+        {(activeSection === "overview" || activeSection === "all") && (
+          <>
+            <StatsRow stats={stats} isSystemLocked={isSystemLocked} fadeUp={fadeUp} />
+            <AdminOverviewExtras
+              frozenCount={(allUsers || []).filter((u) => u.status === "FROZEN").length}
+              totalAccounts={stats.active_accounts || (allUsers || []).length}
+              amlSignals={(fraudSummary?.length || 0) + (alerts?.length || 0)}
+              pendingLoans={pendingLoans?.length || 0}
+              aiPendingCount={aiPendingCount}
+              anchorStatus={anchorStatus}
+              flowData={displayFlow}
+              onJump={setActiveSection}
+            />
+            <LiquidityAndMintRow
+              isSystemLocked={isSystemLocked}
+              displayFlow={displayFlow}
+              msg={msg}
+              supplyForm={supplyForm}
+              setSupplyForm={setSupplyForm}
+              handleSupplyCapital={handleSupplyCapital}
+              fadeUp={fadeUp}
+            />
+            <SecondaryAnalyticsRow
+              isSystemLocked={isSystemLocked}
+              displayDist={displayDist}
+              displayFlow={displayFlow}
+              fadeUp={fadeUp}
+            />
+          </>
+        )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-8">
-          <AuditChainPanel
-            verifyAuditChain={verifyAuditChain}
-            chainLoading={chainLoading}
-            auditChainResult={auditChainResult}
-            fadeUp={fadeUp}
-          />
-          <LoanClearancePanel
-            pendingLoans={pendingLoans}
-            fetchPendingLoans={fetchPendingLoans}
-            processLoan={processLoan}
-            loanLoading={loanLoading}
-            fadeUp={fadeUp}
-          />
-          <ExplainAndFraudPanels
-            fetchExplainPlan={fetchExplainPlan}
-            explainLoading={explainLoading}
-            explainData={explainData}
-            fraudSummary={fraudSummary}
-            fadeUp={fadeUp}
-          />
-        </div>
+        {(activeSection === "users" || activeSection === "all") && (
+          <div className="space-y-8">
+            <InspectorAndLogsRow
+              searchQuery={searchQuery}
+              setSearchQuery={setSearchQuery}
+              handleInspect={handleInspect}
+              inspectError={inspectError}
+              inspectedAccount={inspectedAccount}
+              confirmFreeze={confirmFreeze}
+              alerts={alerts}
+              logs={logs}
+              isSystemLocked={isSystemLocked}
+              fadeUp={fadeUp}
+            />
+            <div className="grid grid-cols-1 gap-8">
+              <LoanClearancePanel
+                pendingLoans={pendingLoans}
+                fetchPendingLoans={fetchPendingLoans}
+                processLoan={processLoan}
+                loanLoading={loanLoading}
+                fadeUp={fadeUp}
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-8">
+              <UserManagementPanel
+                allUsers={allUsers}
+                showDeleteConfirm={showDeleteConfirm}
+                setShowDeleteConfirm={setShowDeleteConfirm}
+                confirmFreeze={confirmFreeze}
+                fetchData={fetchData}
+                navigate={navigate}
+                fadeUp={fadeUp}
+              />
+            </div>
+          </div>
+        )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-8">
-          <LaunderingRingsPanel launderingRings={launderingRings} fadeUp={fadeUp} />
-          <TimeMachinePanel
-            timeMachineForm={timeMachineForm}
-            setTimeMachineForm={setTimeMachineForm}
-            handleTimeMachine={handleTimeMachine}
-            tmLoading={tmLoading}
-            timeMachineResult={timeMachineResult}
-            fadeUp={fadeUp}
-          />
-          <SystemMonitorPanel threads={threads} fadeUp={fadeUp} />
-          <UserManagementPanel
-            allUsers={allUsers}
-            showDeleteConfirm={showDeleteConfirm}
-            setShowDeleteConfirm={setShowDeleteConfirm}
-            confirmFreeze={confirmFreeze}
-            fetchData={fetchData}
-            navigate={navigate}
-            fadeUp={fadeUp}
-          />
-        </div>
+        {(activeSection === "fraud" || activeSection === "all") && (
+          <div className="space-y-8">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+              <div className="lg:col-span-1 space-y-8">
+                <LaunderingRingsPanel launderingRings={launderingRings} fadeUp={fadeUp} />
+                <TimeMachinePanel
+                  timeMachineForm={timeMachineForm}
+                  setTimeMachineForm={setTimeMachineForm}
+                  handleTimeMachine={handleTimeMachine}
+                  tmLoading={tmLoading}
+                  timeMachineResult={timeMachineResult}
+                  fadeUp={fadeUp}
+                />
+              </div>
+              <WindowAnalyticsPanel windowData={windowData} fadeUp={fadeUp} />
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+              <ExplainAndFraudPanels
+                fetchExplainPlan={fetchExplainPlan}
+                explainLoading={explainLoading}
+                explainData={explainData}
+                fraudSummary={fraudSummary}
+                fadeUp={fadeUp}
+              />
+            </div>
+          </div>
+        )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-8">
-          <WindowAnalyticsPanel windowData={windowData} fadeUp={fadeUp} />
-          <BackupPanel
-            backupInfo={backupInfo}
-            backupLoading={backupLoading}
-            setBackupLoading={setBackupLoading}
-            fadeUp={fadeUp}
-          />
-        </div>
+        {(activeSection === "audit" || activeSection === "all") && (
+          <>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+              <AuditChainPanel
+                verifyAuditChain={verifyAuditChain}
+                chainLoading={chainLoading}
+                auditChainResult={auditChainResult}
+                fadeUp={fadeUp}
+              />
+              <SystemMonitorPanel threads={threads} fadeUp={fadeUp} />
+              <BackupPanel
+                backupInfo={backupInfo}
+                backupLoading={backupLoading}
+                setBackupLoading={setBackupLoading}
+                fadeUp={fadeUp}
+              />
+            </div>
 
-        <div className="grid grid-cols-1 mt-8">
-          <LockMatrix />
-        </div>
+            <div className="grid grid-cols-1 mt-8">
+              <LockMatrix />
+            </div>
 
-        <div className="grid grid-cols-1 mt-8">
-          <MvccSandboxPanel
-            mvccIsolationLevel={mvccIsolationLevel}
-            setMvccIsolationLevel={setMvccIsolationLevel}
-            mvccDropdownOpen={mvccDropdownOpen}
-            setMvccDropdownOpen={setMvccDropdownOpen}
-            handleRunMvcc={handleRunMvcc}
-            mvccLoading={mvccLoading}
-            mvccLogs={mvccLogs}
-            fadeUp={fadeUp}
-          />
-        </div>
+            <div className="grid grid-cols-1 mt-8">
+              <MvccSandboxPanel
+                mvccIsolationLevel={mvccIsolationLevel}
+                setMvccIsolationLevel={setMvccIsolationLevel}
+                mvccDropdownOpen={mvccDropdownOpen}
+                setMvccDropdownOpen={setMvccDropdownOpen}
+                handleRunMvcc={handleRunMvcc}
+                mvccLoading={mvccLoading}
+                mvccLogs={mvccLogs}
+                fadeUp={fadeUp}
+              />
+            </div>
+          </>
+        )}
+      </div>
       </div>
     </div>
   );

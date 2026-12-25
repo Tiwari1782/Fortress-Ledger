@@ -138,8 +138,8 @@ async def _run_live_admin() -> None:
             assert (await client.post("/api/admin/system-lockdown")).json()["lockdown"] is True
             assert (await client.post("/api/admin/system-lockdown")).json()["lockdown"] is False
     finally:
+        # Leave append-only audit_logs rows intact (trigger stays enabled).
         async with session_factory() as session:
-            await session.execute(delete(AuditLog).where(AuditLog.entity_id.in_(created_audit_entities)))
             await session.execute(delete(SystemState).where(SystemState.key == "IS_GLOBAL_LOCKDOWN"))
             await session.execute(delete(Loan).where(Loan.user_id.in_(created_users)))
             await session.execute(

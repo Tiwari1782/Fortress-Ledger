@@ -45,6 +45,9 @@ coverage/
 # Optional: lock files (keep if needed)
 # package-lock.json
 
+# External hash-chain anchor (runtime state)
+backend/anchors/*.json
+
 # Temporary files
 *.tmp
 *.temp

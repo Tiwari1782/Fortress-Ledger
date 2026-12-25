@@ -83,12 +83,20 @@ async def _run_audit_and_backup_proof() -> None:
                     )
                 )
             await session.execute(text(f'SET LOCAL search_path TO "{restore_schema}", public'))
+            raw_statements = []
             for raw_stmt in sql_dump.split(";\n"):
                 lines = [ln for ln in raw_stmt.splitlines() if ln.strip() and not ln.strip().startswith("--")]
                 stmt = "\n".join(lines).strip()
                 if not stmt or stmt.upper().startswith("ALTER TABLE") or stmt.upper().startswith("SELECT SETVAL"):
                     continue
-                await session.execute(text(stmt))
+                raw_statements.append(stmt)
+            # Execute the restore batch in chunks via asyncpg simple protocol for speed over Neon.
+            sa_conn = await session.connection()
+            raw_conn = await sa_conn.get_raw_connection()
+            chunk_size = 200
+            for i in range(0, len(raw_statements), chunk_size):
+                batch_sql = ";\n".join(raw_statements[i : i + chunk_size]) + ";"
+                await raw_conn.driver_connection.execute(batch_sql)
 
             for tbl in BACKUP_TABLE_ORDER:
                 restored_count = int(
@@ -98,17 +106,12 @@ async def _run_audit_and_backup_proof() -> None:
                     f"Restore mismatch for {tbl}: expected {src_counts[tbl]}, got {restored_count}"
                 )
 
-            # Rollback/drop restore schema & clean chain-test audit rows
+            # Drop restore schema; leave append-only audit_logs rows intact (trigger stays enabled).
             await session.execute(text(f'DROP SCHEMA IF EXISTS "{restore_schema}" CASCADE'))
-            await session.commit()
-
-        async with session_factory() as session:
-            await session.execute(text("DELETE FROM audit_logs WHERE entity_type = 'TEST' AND action = 'CHAIN_TEST'"))
             await session.commit()
     finally:
         async with session_factory() as session:
             await session.execute(text(f'DROP SCHEMA IF EXISTS "{restore_schema}" CASCADE'))
-            await session.execute(text("DELETE FROM audit_logs WHERE entity_type = 'TEST' AND action = 'CHAIN_TEST'"))
             await session.commit()
         await engine.dispose()
 

@@ -1,3 +1,10 @@
+from app.models.ai import (
+    AgentRun,
+    AIAuditLog,
+    EvalResult,
+    EvalRun,
+    ProposedAction,
+)
 from app.models.core import (
     Account,
     AuditLog,
@@ -22,4 +29,9 @@ __all__ = [
     "FraudSummary",
     "MonthlyStatement",
     "SystemState",
+    "AIAuditLog",
+    "EvalRun",
+    "EvalResult",
+    "AgentRun",
+    "ProposedAction",
 ]

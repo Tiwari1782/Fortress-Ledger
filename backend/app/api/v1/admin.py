@@ -39,6 +39,7 @@ from app.services.admin_analytics_service import (
     fetch_window_analytics,
     run_isolation_simulation,
 )
+from app.services.audit_anchor import verify_audit_tip_anchor
 from app.services.chain_detail_service import fetch_laundering_chain_detail
 from app.services.admin_ops_service import (
     action_loan_atomic,
@@ -269,8 +270,10 @@ async def verify_audit_chain(db: AsyncSession = Depends(get_db)) -> dict[str, An
             }
         )
 
-    status = "COMPROMISED" if tampered > 0 else ("INTACT" if valid > 0 else "UNINITIALIZED")
+    anchor = await verify_audit_tip_anchor(db)
+    status = "COMPROMISED" if tampered > 0 or anchor.get("status") == "DRIFT" else ("INTACT" if valid > 0 else "UNINITIALIZED")
     return {
+        "anchor": anchor,
         "summary": {
             "total_checked": len(entries),
             "valid": valid,

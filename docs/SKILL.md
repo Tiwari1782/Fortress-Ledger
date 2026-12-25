@@ -1,64 +1,51 @@
 # SKILL.md — Setup, Run, Test & Verify
 
-## Prerequisites (Current Stack)
-- Node.js 18+ (verified on v24.11.1) and npm
-- MySQL 8.0+
+## Prerequisites
+- Python 3.11+ (`backend/.venv/`)
+- Node.js 18+ and npm (`client/`)
+- Hosted PostgreSQL (Neon) with `DATABASE_URL` and a separate **`TEST_DATABASE_URL`** branch
 
-## Environment
-Copy `server/.env.example` to `server/.env` and fill in your values:
-- `PORT=5000`
-- `NODE_ENV=development`
-- `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`
+## Environment (`backend/.env`)
+Copy `backend/.env.example` to `backend/.env` and fill in:
+- `DATABASE_URL` (development Neon branch)
+- `TEST_DATABASE_URL` (separate Neon test branch — **required** for live DB tests; tests fail if missing or same host as `DATABASE_URL`)
 - `JWT_SECRET` (32+ random characters)
+- `CLIENT_ORIGIN=http://localhost:5173`
+- `SEED_ADMIN_PASSWORD`, `SEED_CUSTOMER_PASSWORD` (for `python -m scripts.seed`)
+- `LLM_MODEL`, `GROQ_MODEL`, `EMBEDDING_MODEL` (configured in Phase 4+; never hardcoded)
 
-For `server/scratch_reset.js`, also provide `RESET_ADMIN_EMAIL` and `RESET_ADMIN_PASSWORD` (min 8 chars) via environment variables.
-
-## Database Initialization
-```bash
-mysql -u root -p < server/schema.sql
+## Migrations & Seed
+```powershell
+cd backend
+.\.venv\Scripts\alembic.exe upgrade head
+.\.venv\Scripts\python.exe -m scripts.seed --target dev --reset
 ```
 
 ## Run the App
-```bash
-# Terminal 1 — Backend API + Socket.IO (http://localhost:5000)
-cd server
-npm install
-npm run dev
+```powershell
+# Terminal 1 — FastAPI Backend (http://localhost:8000)
+cd backend
+.\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000 --reload
 
 # Terminal 2 — React Frontend (http://localhost:5173)
 cd client
-npm install
 npm run dev
 ```
 
-## Test & Verify
-```bash
-# Phase 1 security regression tests (mocked DB)
-node server/tests/phase1_security.test.js
+## Test & Verify (PostgreSQL Only — Local MySQL Not Required)
+```powershell
+# Full FastAPI + PostgreSQL suite (uses TEST_DATABASE_URL + isolated temp anchor file)
+cd backend
+.\.venv\Scripts\pytest.exe tests -v
 
-# Backend syntax checks
-node --check server/server.js
-node --check server/controllers/authController.js
-node --check server/controllers/bankingController.js
-node --check server/controllers/adminController.js
-node --check server/routes/authRoutes.js
-node --check server/middleware/rateLimiter.js
-node --check server/scratch_reset.js
+# Stubbed AI eval runner (CI-safe)
+.\.venv\Scripts\python.exe -m scripts.run_evals --stub --version v0-stub --limit 15
+
+# Legacy Phase 1 security unit tests (mocked DB)
+node server/tests/phase1_security.test.js
 
 # Frontend production build
 npm --prefix client run build
-
-# Health endpoint (when server + MySQL are running)
-curl http://localhost:5000/health
 ```
 
-## Read-Only Admin Account Check (MySQL)
-```sql
-SELECT u.id, u.email, u.role, u.created_at,
-       (SELECT COUNT(*) FROM accounts a WHERE a.user_id = u.id) AS account_count
-FROM users u
-WHERE u.role = 'ADMIN'
-ORDER BY u.created_at ASC;
-```
-
-*FastAPI/PostgreSQL commands will be added here in Phase 2.*
+> Legacy `server/` (Express + Socket.IO + MySQL) is kept temporarily in the repo, but local MySQL is no longer required for tests.

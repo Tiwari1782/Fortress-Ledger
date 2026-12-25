@@ -14,6 +14,7 @@ import Profile from './pages/Profile';
 import Admin from './pages/Admin';
 import AdminUserDetail from './pages/AdminUserDetail';
 import AdminChainDetail from './pages/AdminChainDetail';
+import AICommandCenter from './pages/AICommandCenter';
 import NotFound from './pages/NotFound';
 
 // Import Components
@@ -120,6 +121,14 @@ export default function App() {
                     element={
                       <ProtectedRoute requireAdmin={true}>
                         <AdminChainDetail />
+                      </ProtectedRoute>
+                    } 
+                  />
+                  <Route 
+                    path="/admin/ai" 
+                    element={
+                      <ProtectedRoute requireAdmin={true}>
+                        <AICommandCenter />
                       </ProtectedRoute>
                     } 
                   />

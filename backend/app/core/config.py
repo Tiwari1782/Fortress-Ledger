@@ -27,7 +27,17 @@ class Settings(BaseSettings):
 
     # Model names stay in config, never hardcoded in agent/RAG modules.
     llm_model: str = ""
+    groq_model: str = ""
     embedding_model: str = ""
+    gemini_api_key: str = ""
+    groq_api_key: str = ""
+    readonly_database_url: str | None = None
+    web_search_enabled: bool = False
+    allowed_api_hosts: str = ""
+    agent_max_steps: int = 6
+    agent_max_tool_calls: int = 6
+    agent_timeout_seconds: int = 90
+    audit_anchor_path: str = "anchors/audit_tip.json"
 
     # Background scheduled-transfer worker (disabled automatically in tests).
     enable_background_worker: bool = True

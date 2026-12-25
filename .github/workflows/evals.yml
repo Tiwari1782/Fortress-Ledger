@@ -1,0 +1,22 @@
+name: AI Evals & Regression Gate (Phase 4)
+
+on:
+  push:
+    branches: [main, AI]
+  pull_request:
+    branches: [main]
+
+jobs:
+  evals-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install backend dependencies
+        working-directory: backend
+        run: pip install -r requirements.txt
+      - name: Run eval runner with CI regression gate (fails below threshold)
+        working-directory: backend
+        run: python -m scripts.run_evals --stub --version ci-gate --limit 15 --gate-min-accuracy 0.70

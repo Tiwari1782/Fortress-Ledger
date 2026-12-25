@@ -1,7 +1,6 @@
-"""Step 2.4 live HTTP parity: FastAPI (Neon TEST branch) vs. Node.js (MySQL test DB)."""
+"""Step 2.4 banking API contract tests on PostgreSQL (TEST_DATABASE_URL only; Node retired)."""
 
 import asyncio
-import os
 import uuid
 from decimal import Decimal
 
@@ -15,10 +14,8 @@ from app.main import create_app
 from app.models.core import Account, MonthlyStatement, ScheduledTransfer, Transaction, User
 from tests.test_step2_3_live import require_separate_test_db_url
 
-NODE_URL = os.getenv("NODE_PARITY_URL", "http://127.0.0.1:5001").rstrip("/")
 
-
-async def _run_banking_parity() -> None:
+async def _run_banking_contract() -> None:
     test_db_url = require_separate_test_db_url()
     engine = build_async_engine(test_db_url)
     session_factory = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
@@ -32,81 +29,70 @@ async def _run_banking_parity() -> None:
     app.dependency_overrides[get_db] = override_get_db
 
     suffix = uuid.uuid4().hex[:8]
-    e1 = f"par24-1-{suffix}@example.com"
-    e2 = f"par24-2-{suffix}@example.com"
+    e1 = f"contract24-1-{suffix}@example.com"
+    e2 = f"contract24-2-{suffix}@example.com"
     pw = "StrongPassword1!"
 
     try:
-        async with httpx.AsyncClient(base_url=NODE_URL, timeout=10.0) as nc:
-            async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app), base_url="http://fastapi-test"
-            ) as pc:
-                # Register + login both users on both stacks
-                for email in (e1, e2):
-                    assert (await nc.post("/api/auth/register", json={"email": email, "password": pw})).status_code == 201
-                    assert (await pc.post("/api/auth/register", json={"email": email, "password": pw})).status_code == 201
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://fastapi-test"
+        ) as pc:
+            for email in (e1, e2):
+                assert (await pc.post("/api/auth/register", json={"email": email, "password": pw})).status_code == 201
 
-                assert (await nc.post("/api/auth/login", json={"email": e2, "password": pw})).status_code == 200
-                n_a2 = (await nc.get("/api/banking/balance")).json()["account_no"]
-                assert (await nc.post("/api/auth/login", json={"email": e1, "password": pw})).status_code == 200
+            assert (await pc.post("/api/auth/login", json={"email": e2, "password": pw})).status_code == 200
+            p_a2 = (await pc.get("/api/banking/balance")).json()["account_no"]
+            assert (await pc.post("/api/auth/login", json={"email": e1, "password": pw})).status_code == 200
 
-                assert (await pc.post("/api/auth/login", json={"email": e2, "password": pw})).status_code == 200
-                p_a2 = (await pc.get("/api/banking/balance")).json()["account_no"]
-                assert (await pc.post("/api/auth/login", json={"email": e1, "password": pw})).status_code == 200
+            # 1. /balance keys & initial balance
+            bal = await pc.get("/api/banking/balance")
+            assert bal.status_code == 200
+            assert {"account_no", "balance", "status"}.issubset(set(bal.json().keys()))
+            assert Decimal(bal.json()["balance"]) == Decimal("1000.00")
 
-                # 1. /balance keys & initial balance
-                n_bal = await nc.get("/api/banking/balance")
-                p_bal = await pc.get("/api/banking/balance")
-                assert n_bal.status_code == p_bal.status_code == 200
-                assert set(n_bal.json().keys()) == set(p_bal.json().keys())
-                assert Decimal(n_bal.json()["balance"]) == Decimal(p_bal.json()["balance"]) == Decimal("1000.00")
+            # 2. /transfer keys & status
+            tr = await pc.post("/api/banking/transfer", json={"receiver_account_no": p_a2, "amount": 100})
+            assert tr.status_code == 200
+            assert set(tr.json().keys()) == {"message", "transaction_id"}
 
-                # 2. /transfer keys & status
-                n_tr = await nc.post("/api/banking/transfer", json={"receiver_account_no": n_a2, "amount": 100})
-                p_tr = await pc.post("/api/banking/transfer", json={"receiver_account_no": p_a2, "amount": 100})
-                assert n_tr.status_code == p_tr.status_code == 200
-                assert set(n_tr.json().keys()) == set(p_tr.json().keys()) == {"message", "transaction_id"}
+            # 3. /history keys & pagination shape
+            hi = await pc.get("/api/banking/history?page=1&limit=10&type=all")
+            assert hi.status_code == 200
+            assert set(hi.json().keys()) == {"transactions", "pagination"}
+            assert {"page", "limit", "total", "totalPages", "hasNext", "hasPrev"}.issubset(
+                set(hi.json()["pagination"].keys())
+            )
 
-                # 3. /history keys & pagination shape
-                n_hi = await nc.get("/api/banking/history?page=1&limit=10&type=all")
-                p_hi = await pc.get("/api/banking/history?page=1&limit=10&type=all")
-                assert n_hi.status_code == p_hi.status_code == 200
-                assert set(n_hi.json().keys()) == set(p_hi.json().keys()) == {"transactions", "pagination"}
-                assert set(n_hi.json()["pagination"].keys()) == set(p_hi.json()["pagination"].keys())
+            # 4. /transaction/{id} keys & status
+            tx = await pc.get(f"/api/banking/transaction/{tr.json()['transaction_id']}")
+            assert tx.status_code == 200
+            assert {"id", "amount", "type"}.issubset(set(tx.json().keys()))
 
-                # 4. /transaction/{id} keys & status
-                n_tx = await nc.get(f"/api/banking/transaction/{n_tr.json()['transaction_id']}")
-                p_tx = await pc.get(f"/api/banking/transaction/{p_tr.json()['transaction_id']}")
-                assert n_tx.status_code == p_tx.status_code == 200
-                assert set(n_tx.json().keys()) == set(p_tx.json().keys())
+            # 5. /profile keys & stats shape
+            pr = await pc.get("/api/banking/profile")
+            assert pr.status_code == 200
+            assert {"email", "role", "account_no", "stats"}.issubset(set(pr.json().keys()))
+            assert {"total_sent", "total_received"}.issubset(set(pr.json()["stats"].keys()))
 
-                # 5. /profile keys & stats shape
-                n_pr = await nc.get("/api/banking/profile")
-                p_pr = await pc.get("/api/banking/profile")
-                assert n_pr.status_code == p_pr.status_code == 200
-                assert set(n_pr.json().keys()) == set(p_pr.json().keys())
-                assert set(n_pr.json()["stats"].keys()) == set(p_pr.json()["stats"].keys())
+            # 6. /analytics keys & shape
+            an = await pc.get("/api/banking/analytics")
+            assert an.status_code == 200
+            assert isinstance(an.json(), list) and len(an.json()) >= 1
+            assert {"amount", "type", "largest_tx_rank", "total_by_type", "avg_by_type"}.issubset(
+                set(an.json()[0].keys())
+            )
 
-                # 6. /analytics keys & shape
-                n_an = await nc.get("/api/banking/analytics")
-                p_an = await pc.get("/api/banking/analytics")
-                assert n_an.status_code == p_an.status_code == 200
-                assert set(n_an.json()[0].keys()) == set(p_an.json()[0].keys())
+            # 7. /batch-transfer keys & message
+            bt = await pc.post("/api/banking/batch-transfer", json={"batch": [{"receiver_account_no": p_a2, "amount": 25}]})
+            assert bt.status_code == 200
+            assert {"message", "results"}.issubset(set(bt.json().keys()))
 
-                # 7. /batch-transfer keys & message
-                n_bt = await nc.post("/api/banking/batch-transfer", json={"batch": [{"receiver_account_no": n_a2, "amount": 25}]})
-                p_bt = await pc.post("/api/banking/batch-transfer", json={"batch": [{"receiver_account_no": p_a2, "amount": 25}]})
-                assert n_bt.status_code == p_bt.status_code == 200
-                assert set(n_bt.json().keys()) == set(p_bt.json().keys())
-                assert n_bt.json()["message"] == p_bt.json()["message"]
-
-                # 8. /scheduled POST & GET keys
-                assert (await nc.post("/api/banking/scheduled", json={"receiver_account_no": n_a2, "amount": 10, "interval_days": 30})).status_code == 200
-                assert (await pc.post("/api/banking/scheduled", json={"receiver_account_no": p_a2, "amount": 10, "interval_days": 30})).status_code == 200
-                n_sc = await nc.get("/api/banking/scheduled")
-                p_sc = await pc.get("/api/banking/scheduled")
-                assert n_sc.status_code == p_sc.status_code == 200
-                assert set(n_sc.json()[0].keys()) == set(p_sc.json()[0].keys())
+            # 8. /scheduled POST & GET keys
+            assert (await pc.post("/api/banking/scheduled", json={"receiver_account_no": p_a2, "amount": 10, "interval_days": 30})).status_code == 200
+            sc = await pc.get("/api/banking/scheduled")
+            assert sc.status_code == 200
+            assert isinstance(sc.json(), list) and len(sc.json()) >= 1
+            assert {"id", "receiver_account", "amount", "interval_days", "status"}.issubset(set(sc.json()[0].keys()))
     finally:
         async with session_factory() as session:
             uids = (await session.execute(select(User.id).where(User.email.in_([e1, e2])))).scalars().all()
@@ -122,5 +108,5 @@ async def _run_banking_parity() -> None:
         await engine.dispose()
 
 
-def test_step2_4_live_banking_parity_against_node():
-    asyncio.run(_run_banking_parity())
+def test_step2_4_live_banking_contract_postgres():
+    asyncio.run(_run_banking_contract())
