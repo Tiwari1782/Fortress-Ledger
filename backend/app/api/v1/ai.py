@@ -166,6 +166,40 @@ async def get_evals(run_id: str | None = None, db: AsyncSession = Depends(get_db
     metrics = compute_binary_metrics(all_results)
     # Consistency is only truthful when measured over 3 repeats (not yet run).
     metrics["consistency"] = None
+    # Compute real per-run pass rate, fraud caught, and normal cleared from stored EvalResult rows.
+    run_series_map: dict[str, dict[str, Any]] = {}
+    if runs:
+        run_ids = [r.id for r in runs]
+        per_run_rows: dict[str, list[dict[str, Any]]] = {}
+        bulk_res = (
+            await db.execute(
+                select(EvalResult).where(EvalResult.eval_run_id.in_(run_ids))
+            )
+        ).scalars().all()
+        for row in bulk_res:
+            per_run_rows.setdefault(str(row.eval_run_id), []).append(
+                {
+                    "expected_risk": row.expected_risk,
+                    "actual_risk": row.actual_risk,
+                    "passed": bool(row.passed),
+                    "latency_ms": int(row.latency_ms),
+                    "reason": row.reason,
+                }
+            )
+        for r in runs:
+            rid = str(r.id)
+            rm = compute_binary_metrics(per_run_rows.get(rid, []))
+            f_tot = rm.get("fraud_total", 0)
+            n_tot = rm.get("normal_total", 0)
+            run_series_map[rid] = {
+                "fraud_caught_rate": round(rm["tp"] / f_tot, 4) if f_tot > 0 else None,
+                "fraud_caught_count": rm["tp"],
+                "fraud_total": f_tot,
+                "normal_cleared_rate": round(rm["tn"] / n_tot, 4) if n_tot > 0 else None,
+                "normal_cleared_count": rm["tn"],
+                "normal_total": n_tot,
+            }
+
     return {
         "selected_run_id": str(selected_run.id) if selected_run else None,
         "metrics": metrics,
@@ -186,6 +220,7 @@ async def get_evals(run_id: str | None = None, db: AsyncSession = Depends(get_db
                 "avg_latency_ms": r.avg_latency_ms,
                 "demo": r.demo,
                 "created_at": r.created_at.isoformat() if r.created_at else None,
+                **run_series_map.get(str(r.id), {}),
             }
             for r in runs
         ],

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Info } from "lucide-react";
 
 /**
- * Headline KPI card with smooth count-up, optional delta, tiny sparkline, and hover explanation.
+ * Headline KPI card with icon, count-up animation, hover lift, delta, sparkline & tooltip.
  */
 export default function EvalMetricCard({
   label,
@@ -12,6 +12,7 @@ export default function EvalMetricCard({
   delta = null,
   trend = [],
   tooltip = "",
+  icon: Icon = null,
   accent = "var(--brand-primary)",
 }) {
   const isMissing = value === null || value === undefined;
@@ -26,7 +27,7 @@ export default function EvalMetricCard({
       return undefined;
     }
     const t0 = performance.now();
-    const dur = 450;
+    const dur = 420;
     let raf = 0;
     const tick = (now) => {
       const p = Math.min(1, (now - t0) / dur);
@@ -46,7 +47,7 @@ export default function EvalMetricCard({
     const span = max - min || 1;
     return trend
       .map((v, i) => {
-        const x = (i / (trend.length - 1)) * 64;
+        const x = (i / (trend.length - 1)) * 58;
         const y = 20 - ((v - min) / span) * 16;
         return `${x.toFixed(1)},${y.toFixed(1)}`;
       })
@@ -55,21 +56,22 @@ export default function EvalMetricCard({
 
   return (
     <div
-      className="group relative p-4 rounded-2xl border glass flex flex-col justify-between gap-2 transition-colors hover:border-emerald-600/40"
+      className="group relative p-4 rounded-2xl border glass flex flex-col justify-between gap-2 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-600/45"
       style={{
         borderColor: "var(--border-default)",
-        boxShadow: "0 8px 20px -16px rgba(15, 23, 42, 0.25), inset 0 1px 0 rgba(255,255,255,0.2)",
+        boxShadow: "0 8px 20px -16px rgba(15, 23, 42, 0.28), inset 0 1px 0 rgba(255,255,255,0.22)",
       }}
       title={tooltip}
     >
       <div className="flex items-center justify-between gap-1.5">
         <span
-          className="text-[10px] font-bold uppercase tracking-wider truncate"
+          className="text-[10px] font-bold uppercase tracking-wider truncate inline-flex items-center gap-1.5"
           style={{ color: "var(--text-secondary)" }}
         >
+          {Icon && <Icon size={12} style={{ color: accent }} className="shrink-0" />}
           {label}
         </span>
-        {tooltip && <Info size={12} className="opacity-55 shrink-0" style={{ color: "var(--text-secondary)" }} />}
+        {tooltip && <Info size={11} className="opacity-50 shrink-0" style={{ color: "var(--text-secondary)" }} />}
       </div>
 
       <div className="flex items-end justify-between gap-2">
@@ -88,7 +90,7 @@ export default function EvalMetricCard({
         </div>
 
         {sparkPoints && (
-          <svg width="64" height="24" className="shrink-0 opacity-85" aria-hidden="true">
+          <svg width="58" height="24" className="shrink-0 opacity-85" aria-hidden="true">
             <polyline
               fill="none"
               stroke={accent}

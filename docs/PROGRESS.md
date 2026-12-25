@@ -138,6 +138,10 @@ Updated after every phase.
     - Upgraded `useAiData.js` from `Promise.all` to `Promise.allSettled` so any failing request is named explicitly with HTTP status without blanking other tabs.
     - Redesigned Audit tab into modular **Evidence Vault**: `VaultHero.jsx`, `AuditRunChain.jsx`, `AuditBlockCard.jsx`, `AuditChainView.jsx` (vault seal ring animation, green lock/red broken link, compact run folders with step dots/duration/model/result, horizontal chain + duration bars, hash fingerprint index card with raw toggle, search/filters by account/result/tool/Real-or-Demo).
     - Verified: `tests/test_phase4_mcp_and_agent.py` **`15 passed`** (`42.13s`), `npm --prefix client run build` **passed** (`14.67s`).
+  - **Evals Scorecard Polish (committed separately):**
+    - Added `exact_match_count`, `partial_match_count` (`MEDIUM` for expected `HIGH`), `exact_match_rate`, `fraud_total`, `normal_total` to `eval_metrics.py`.
+    - Replaced duplicate gauges in `EvalsView.jsx` with a single plain-English top scorecard, `"Small development set, not proof of real accuracy"` warning, 4 KPIs (`Fraud caught`, `False alarms`, `Exact match`, `Average time`), clickable 4-tier case strip, `What changed`, `Needs attention`, collapsible `More metrics`, `"Run eval"` button, and measured-only bar chart in `EvalTrendChart.jsx`.
+    - Verified: `test_eval_metrics_and_suite.py` **`2 passed`** (`0.18s`), `npm --prefix client run build` **passed** (`10.81s`).
 
 ## Pending
 - **User setup for live Phase 4 runs:** Optionally set `LLM_MODEL` (e.g. `gemini-2.5-flash`), `GROQ_MODEL` (e.g. `llama-3.1-8b-instant`), and a dedicated `READONLY_DATABASE_URL` role in `backend/.env`. Web search remains disabled (`WEB_SEARCH_ENABLED=false`) since paid search billing is avoided.

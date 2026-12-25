@@ -45,9 +45,20 @@ export default function useAiData() {
     setLoading(false);
   }, []);
 
+  const selectEvalRun = useCallback(async (runId) => {
+    if (!runId) return;
+    try {
+      const res = await api.get(`/admin/ai/evals?run_id=${encodeURIComponent(runId)}`);
+      if (res.data) setEvals(res.data);
+    } catch (err) {
+      const status = err?.response?.status;
+      setError(`Failed request(s): GET /api/admin/ai/evals?run_id=${runId}${status ? ` (${status})` : ""}`);
+    }
+  }, []);
+
   useEffect(() => {
     refresh();
   }, [refresh]);
 
-  return { accounts, runs, evals, audit, approvals, loading, error, refresh };
+  return { accounts, runs, evals, audit, approvals, loading, error, refresh, selectEvalRun };
 }

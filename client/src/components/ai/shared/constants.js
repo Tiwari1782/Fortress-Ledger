@@ -101,4 +101,5 @@ export const TYPOLOGY_LABELS = {
   RAPID_TRANSFERS: "Rapid transfers",
   IMPOSSIBLE_TRAVEL: "Impossible travel",
   MULE_ACCOUNT: "Mule accounts",
+  NORMAL_CONTROL: "Normal accounts",
 };

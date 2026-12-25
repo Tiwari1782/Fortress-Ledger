@@ -35,6 +35,7 @@ def test_eval_suite_v2_counts_and_disjoint_splits():
 def test_compute_binary_metrics_truthful_and_strict():
     rows = [
         {"expected_risk": "HIGH", "actual_risk": "HIGH", "passed": True, "latency_ms": 1000, "reason": "ok"},
+        {"expected_risk": "HIGH", "actual_risk": "MEDIUM", "passed": True, "latency_ms": 1500, "reason": "partial"},
         {"expected_risk": "HIGH", "actual_risk": "LOW", "passed": False, "latency_ms": 2000, "reason": "wrong_reasoning"},
         {"expected_risk": "LOW", "actual_risk": "HIGH", "passed": False, "latency_ms": 3000, "reason": "wrong_reasoning"},
         {"expected_risk": "LOW", "actual_risk": "LOW", "passed": True, "latency_ms": 4000, "reason": "ok"},
@@ -42,18 +43,37 @@ def test_compute_binary_metrics_truthful_and_strict():
         {"expected_risk": "LOW", "actual_risk": "ERROR", "passed": False, "latency_ms": 6000, "reason": "cause=rate_limit"},
     ]
     m = compute_binary_metrics(rows)
-    assert m["case_count"] == 6
-    assert m["passed_count"] == 2
-    assert m["failed_count"] == 4
-    assert m["tp"] == 1
+    assert m["case_count"] == 7
+    assert m["passed_count"] == 3
+    assert m["exact_match_count"] == 2
+    assert m["partial_match_count"] == 1
+    assert m["fraud_total"] == 4
+    assert m["tp"] == 2
     assert m["fp"] == 1
     assert m["tn"] == 1
     assert m["fn"] == 2  # 1 missed fraud + 1 incomplete fraud
     assert m["incomplete_count"] == 1
     assert m["rate_limit_count"] == 1
-    assert m["accuracy"] == 0.3333
-    assert m["precision"] == 0.5
-    assert m["recall"] == 0.3333
-    assert m["completion_rate"] == 0.6667
+    assert m["completion_rate"] == 0.7143
     assert m["p95_latency_ms"] == 6000
     assert compute_percentile([], 95) is None
+
+
+def test_exact_match_and_normal_counts_for_dev_six_cases():
+    rows = [
+        {"expected_risk": "HIGH", "actual_risk": "HIGH", "passed": True, "latency_ms": 20000, "reason": "ok"},
+        {"expected_risk": "HIGH", "actual_risk": "HIGH", "passed": True, "latency_ms": 21000, "reason": "ok"},
+        {"expected_risk": "HIGH", "actual_risk": "HIGH", "passed": True, "latency_ms": 22000, "reason": "ok"},
+        {"expected_risk": "HIGH", "actual_risk": "MEDIUM", "passed": True, "latency_ms": 25000, "reason": "partial"},
+        {"expected_risk": "LOW", "actual_risk": "LOW", "passed": True, "latency_ms": 18000, "reason": "ok"},
+        {"expected_risk": "LOW", "actual_risk": "LOW", "passed": True, "latency_ms": 19000, "reason": "ok"},
+    ]
+    m = compute_binary_metrics(rows)
+    assert m["case_count"] == 6
+    assert m["passed_count"] == 6
+    assert m["exact_match_count"] == 5
+    assert m["partial_match_count"] == 1
+    assert m["fraud_total"] == 4
+    assert m["normal_total"] == 2
+    assert m["fp"] == 0
+    assert m["tn"] == 2

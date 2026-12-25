@@ -43,6 +43,10 @@ def compute_binary_metrics(results: list[dict[str, Any]]) -> dict[str, Any]:
 
     tp = fp = tn = fn = 0
     passed = 0
+    exact_match = 0
+    partial_match = 0
+    fraud_total = 0
+    normal_total = 0
     incomplete = 0
     rate_limited = 0
     latencies: list[int] = []
@@ -58,18 +62,28 @@ def compute_binary_metrics(results: list[dict[str, Any]]) -> dict[str, Any]:
         if lat > 0:
             latencies.append(lat)
 
+        exp_pos = exp in {"HIGH", "MEDIUM"}
+        if exp_pos:
+            fraud_total += 1
+        else:
+            normal_total += 1
+
         if act == "INCOMPLETE" or "cause=timeout" in reason:
             incomplete += 1
-            if exp in {"HIGH", "MEDIUM"}:
+            if exp_pos:
                 fn += 1
             continue
         if act == "ERROR" or "cause=rate_limit" in reason:
             rate_limited += 1
-            if exp in {"HIGH", "MEDIUM"}:
+            if exp_pos:
                 fn += 1
             continue
 
-        exp_pos = exp in {"HIGH", "MEDIUM"}
+        if act == exp:
+            exact_match += 1
+        elif exp == "HIGH" and act == "MEDIUM":
+            partial_match += 1
+
         pred_pos = act in {"HIGH", "MEDIUM"}
         if exp_pos and pred_pos:
             tp += 1
@@ -82,6 +96,7 @@ def compute_binary_metrics(results: list[dict[str, Any]]) -> dict[str, Any]:
 
     completed = total - incomplete - rate_limited
     accuracy = round(passed / total, 4)
+    exact_match_rate = round(exact_match / total, 4)
     precision = round(tp / (tp + fp), 4) if (tp + fp) > 0 else None
     recall = round(tp / (tp + fn), 4) if (tp + fn) > 0 else None
     f1 = (
@@ -97,6 +112,11 @@ def compute_binary_metrics(results: list[dict[str, Any]]) -> dict[str, Any]:
         "case_count": total,
         "passed_count": passed,
         "failed_count": total - passed,
+        "exact_match_count": exact_match,
+        "partial_match_count": partial_match,
+        "exact_match_rate": exact_match_rate,
+        "fraud_total": fraud_total,
+        "normal_total": normal_total,
         "tp": tp,
         "fp": fp,
         "tn": tn,
