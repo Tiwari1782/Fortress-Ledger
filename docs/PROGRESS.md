@@ -125,6 +125,13 @@ Updated after every phase.
     - Updated `GET /api/admin/ai/evals` with computed `metrics` and optional `run_id` filter.
     - Redesigned `EvalsView.jsx` with `EvalMetricCard.jsx` (count-up, delta, sparkline, tooltip), `EvalConfusionAndBreakdown.jsx` (confusion matrix + score by fraud type), comparable-only run filter (`Auto`, `Dev`, `Held-out`, `Stub`), dial gauges (`Not measured` badge on unmeasured consistency), run progress bar, and filterable case table with detail drawer + Audit link.
     - Verified: `pytest tests/test_eval_metrics_and_suite.py tests/test_phase4_mcp_and_agent.py -q` **`16 passed`** (`66.93s`), `npm --prefix client run build` **passed** (`38.64s`).
+  - **Approvals Tab Polish (committed separately):**
+    - One open proposal per account (newer `PENDING` supersedes older non-destructively in `GET /api/admin/ai/approvals`); counts only open cases; hides outdated/superseded by default under `Outdated`.
+    - Replaced `#1–#N` buttons with `History (N)` `StyledSelect` dropdown; fixed `"Closed loop found"`; friendly expandable tool timeline; clear `"Account already frozen"` badge; explicit `"Approve logs for analyst review only"` caption; split `Context` from `Checked, nothing found`; equal-height independently scrolling queue + case file.
+  - **Audit Tab Fix & Polish (committed separately):**
+    - Hardened `audit_anchor.py`: blocks anchor overwrite (`BLOCKED_TAMPERED` / HTTP `409`) if the saved hash no longer matches DB or any subsequent row lacks a valid 64-char hash; returns `behind_count` + `checked_at`.
+    - Plain-English status (`"Verified"`, `"Verified, saved copy is N entries behind"`, `"Tampering detected"`), separated chain integrity vs run result, explained PostgreSQL sequence gaps, grouped entries by run with `Real`/`Demo`/`All` filter (`Real` default), hash copy buttons, `View case` link, side-by-side scrolling.
+    - Verified: `test_phase3_audit_and_ai.py` **`5 passed`** (`27.34s`, incl. live tampered-anchor block on `TEST_DATABASE_URL`), `test_eval_metrics_and_suite.py` + `test_phase4_mcp_and_agent.py` **`16 passed`** (`66.93s`), `npm --prefix client run build` **passed** (`15.67s`).
 
 ## Pending
 - **User setup for live Phase 4 runs:** Optionally set `LLM_MODEL` (e.g. `gemini-2.5-flash`), `GROQ_MODEL` (e.g. `llama-3.1-8b-instant`), and a dedicated `READONLY_DATABASE_URL` role in `backend/.env`. Web search remains disabled (`WEB_SEARCH_ENABLED=false`) since paid search billing is avoided.

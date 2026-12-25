@@ -108,6 +108,9 @@ def test_phase3_live_append_only_anchor_and_stub_eval():
                     drifted = await verify_audit_tip_anchor(db, anchor_path=anchor_path)
                     assert drifted["status"] == "DRIFT"
 
+                    blocked = await save_audit_tip_anchor(db, anchor_path=anchor_path)
+                    assert blocked["status"] == "BLOCKED_TAMPERED"
+
                 # 3. Persist stub eval run by version.
                 eval_out = await run_and_persist_stub_eval(db, version="v0-pytest-stub", limit=15)
                 assert eval_out["case_count"] == 15
