@@ -116,6 +116,15 @@ Updated after every phase.
     - Enforced in code + prompt (`investigator_agent.py`): any `spatial_log_hits > 0` or `fraud_summary_hits > 0` blocks premature verdict before calling at least one further tool (`REQUIRE_MORE_EVIDENCE`), and impossible travel cannot be rated `LOW` without explaining evidence.
     - Verified on **`dev` only** (`p4-v4-dev`, limit=6): **`6/6` (`1.0000` accuracy)**, `false_alarms=0`, `missed_fraud=0`, `incomplete=0`, `rate_limit=0`, avg latency `50,578ms`, cost `$0.00` (did not tune to or run `held_out`/`held_out_v2`).
     - Verified: `tests/test_phase4_mcp_and_agent.py` **`13/13 passed`** (`51.07s`), `npm --prefix client run build` **passed** (`17.85s`).
+  - **Evals Part 1 — Expanded `eval_suite_v2.json` & Batch/Resume Runner:**
+    - Added 6 varied synthetic `LAUNDERING_RING` cases non-destructively (`backend/scripts/expand_eval_cases.py`, `Decimal` balances, zero deletes) and 25 clean normal control accounts (incl. 8 hard innocent high-activity accounts).
+    - `evals/datasets/eval_suite_v2.json`: **96 cases** (`LAUNDERING_RING: 11`, `STRUCTURING: 15`, `RAPID_TRANSFERS: 15`, `IMPOSSIBLE_TRAVEL: 15`, `MULE_ACCOUNT: 15`, `NORMAL_CONTROL: 25`), split into **`dev: 51`** / **`held_out_frozen: 45`**. Labels hidden from the agent.
+    - Added `--dataset v2`, `--batch-size`, `--resume`, and `--list-only` to `run_evals.py` / `eval_runner.py`.
+  - **Evals Part 2 — Truthful KPIs & Redesigned Evals UI:**
+    - Added `backend/app/services/eval_metrics.py` (`precision`, `recall`, `F1`, `completion_rate`, `p95_latency_ms`, strict `INCOMPLETE`/`ERROR` handling, `None` → `"Not measured"` when unmeasured, e.g. consistency until 3-repeat run).
+    - Updated `GET /api/admin/ai/evals` with computed `metrics` and optional `run_id` filter.
+    - Redesigned `EvalsView.jsx` with `EvalMetricCard.jsx` (count-up, delta, sparkline, tooltip), `EvalConfusionAndBreakdown.jsx` (confusion matrix + score by fraud type), comparable-only run filter (`Auto`, `Dev`, `Held-out`, `Stub`), dial gauges (`Not measured` badge on unmeasured consistency), run progress bar, and filterable case table with detail drawer + Audit link.
+    - Verified: `pytest tests/test_eval_metrics_and_suite.py tests/test_phase4_mcp_and_agent.py -q` **`16 passed`** (`66.93s`), `npm --prefix client run build` **passed** (`38.64s`).
 
 ## Pending
 - **User setup for live Phase 4 runs:** Optionally set `LLM_MODEL` (e.g. `gemini-2.5-flash`), `GROQ_MODEL` (e.g. `llama-3.1-8b-instant`), and a dedicated `READONLY_DATABASE_URL` role in `backend/.env`. Web search remains disabled (`WEB_SEARCH_ENABLED=false`) since paid search billing is avoided.

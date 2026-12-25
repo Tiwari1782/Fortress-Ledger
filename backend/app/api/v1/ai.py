@@ -126,18 +126,24 @@ async def start_run(
 
 
 @admin_ai.get("/evals")
-async def get_evals(db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def get_evals(run_id: str | None = None, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    from app.services.eval_metrics import compute_binary_metrics
+
     runs = (
-        await db.execute(select(EvalRun).order_by(desc(EvalRun.created_at)).limit(20))
+        await db.execute(select(EvalRun).order_by(desc(EvalRun.created_at)).limit(30))
     ).scalars().all()
     all_results: list[dict[str, Any]] = []
     failed_cases: list[dict[str, Any]] = []
+    selected_run = None
     if runs:
-        latest = runs[0]
+        if run_id:
+            selected_run = next((r for r in runs if str(r.id) == run_id), runs[0])
+        else:
+            selected_run = runs[0]
         res_rows = (
             await db.execute(
                 select(EvalResult)
-                .where(EvalResult.eval_run_id == latest.id)
+                .where(EvalResult.eval_run_id == selected_run.id)
                 .order_by(EvalResult.id.asc())
                 .limit(200)
             )
@@ -152,12 +158,17 @@ async def get_evals(db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
                 "score": float(r.score),
                 "latency_ms": int(r.latency_ms),
                 "reason": r.reason,
-                "version": latest.version,
+                "version": selected_run.version,
             }
             for r in res_rows
         ]
         failed_cases = [r for r in all_results if not r["passed"]]
+    metrics = compute_binary_metrics(all_results)
+    # Consistency is only truthful when measured over 3 repeats (not yet run).
+    metrics["consistency"] = None
     return {
+        "selected_run_id": str(selected_run.id) if selected_run else None,
+        "metrics": metrics,
         "runs": [
             {
                 "id": str(r.id),
