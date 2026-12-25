@@ -173,7 +173,7 @@ def test_gemini_to_groq_fallback_uses_fast_defaults():
         raise RuntimeError("429 ResourceExhausted: free tier quota hit")
 
     def fake_groq(_prompt, model, _key):
-        assert model == "openai/gpt-oss-20b"
+        assert model == "qwen/qwen3.8-27b"
         return '{"action": "final", "risk_level": "HIGH", "summary": "Fallback assessment.", "stated_reason": "Structuring detected", "propose_review": true}'
 
     with (
@@ -193,10 +193,34 @@ def test_gemini_to_groq_fallback_uses_fast_defaults():
         )
         assert res["fell_back"] is True
         assert res["provider"] == "groq"
-        assert res["model_used"] == "openai/gpt-oss-20b"
+        assert res["model_used"] == "qwen/qwen3.8-27b"
         assert res["data"]["risk_level"] == "HIGH"
         assert len(fallback_seen) == 1
         assert "429" in fallback_seen[0][2]
+
+
+def test_groq_400_retries_secondary_model():
+    seen = []
+
+    def fake_groq(_prompt, model, _key):
+        seen.append(model)
+        if model == "qwen/qwen3.8-27b":
+            raise RuntimeError("BadRequestError: 400 tool_use_failed")
+        return '{"action": "final", "risk_level": "LOW", "summary": "Recovered.", "stated_reason": "ok", "propose_review": false}'
+
+    with (
+        patch("app.services.llm_client._call_groq", side_effect=fake_groq),
+        patch("app.services.llm_client.get_settings") as mock_settings,
+    ):
+        s = mock_settings.return_value
+        s.gemini_api_key = ""
+        s.groq_api_key = "fake-q"
+        s.llm_model = ""
+        s.groq_model = ""
+        res = generate_structured_assessment("masked prompt")
+        assert seen == ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"]
+        assert res["model_used"] == "openai/gpt-oss-120b"
+        assert res["data"]["risk_level"] == "LOW"
 
 
 def test_timed_out_run_is_incomplete_with_no_verdict_or_proposal():
@@ -255,16 +279,22 @@ def test_timed_out_run_is_incomplete_with_no_verdict_or_proposal():
 def test_eval_split_disjoint_and_failure_cause_classifier():
     sample = [
         {"case_id": f"S-{i}", "typology": "STRUCTURING", "expected_risk": "HIGH"}
-        for i in range(6)
+        for i in range(12)
     ] + [
         {"case_id": f"R-{i}", "typology": "LAUNDERING_RING", "expected_risk": "HIGH"}
-        for i in range(4)
+        for i in range(8)
     ]
     dev = split_eval_cases(sample, "dev")
     held = split_eval_cases(sample, "held_out")
-    assert dev and held
-    assert {c["case_id"] for c in dev}.isdisjoint({c["case_id"] for c in held})
-    assert len(dev) + len(held) == len(sample)
+    held_v2 = split_eval_cases(sample, "held_out_v2")
+    assert dev and held and held_v2
+    dev_ids = {c["case_id"] for c in dev}
+    held_ids = {c["case_id"] for c in held}
+    held_v2_ids = {c["case_id"] for c in held_v2}
+    assert dev_ids.isdisjoint(held_ids)
+    assert dev_ids.isdisjoint(held_v2_ids)
+    assert held_ids.isdisjoint(held_v2_ids)
+    assert len(dev) + len(held) + len(held_v2) == len(sample)
 
     assert _classify_failure_cause({"failure_cause": "timeout", "tools_called": ["a"]}) == "timeout"
     assert _classify_failure_cause({"failure_cause": "rate_limit", "tools_called": []}) == "rate_limit"

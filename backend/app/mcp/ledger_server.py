@@ -160,45 +160,129 @@ async def get_recent_transactions(account_id: str, limit: int = 12) -> list[dict
 
 
 @ledger_mcp.tool()
-async def check_laundering_loops(account_id: str) -> dict[str, Any]:
-    """Check if an account participates in short transfer chains/loops (read-only)."""
+async def check_laundering_loops(
+    account_id: str,
+    window_hours: int = 72,
+    tolerance_pct: float = 0.25,
+) -> dict[str, Any]:
+    """Detect closed, forward-in-time, similar-amount transfer loops for this account.
+
+    - Only counts loops that START at and RETURN to `account_id` (depth >= 2).
+    - Every hop must occur forward in time within `window_hours` of hop 1.
+    - Every hop amount must stay within `tolerance_pct` of hop 1 and be >= $500.
+    - Open chains that do not return to this account are reported separately as
+      `open_chains_count` and are NOT laundering loops.
+    """
     require_admin_role()
     aid = uuid.UUID(account_id)
+    safe_hours = max(1, min(int(window_hours), 168))
+    safe_tol = max(0.05, min(float(tolerance_pct), 0.50))
 
     async def _query(db: AsyncSession) -> dict[str, Any]:
-        rows = (
+        acct_no_map: dict[Any, str] = {}
+        loop_rows = (
             await db.execute(
                 text(
                     """
                     WITH RECURSIVE trail AS (
-                        SELECT sender_id, receiver_id, 1 AS depth,
-                               ARRAY[sender_id, receiver_id] AS visited
-                        FROM transactions
-                        WHERE sender_id = :aid
-                          AND receiver_id IS NOT NULL
-                          AND created_at >= NOW() - INTERVAL '30 days'
+                        SELECT t.sender_id,
+                               t.receiver_id,
+                               1 AS depth,
+                               ARRAY[t.sender_id, t.receiver_id] AS visited,
+                               t.created_at AS first_ts,
+                               t.created_at AS last_ts,
+                               t.amount AS first_amount,
+                               t.amount AS min_amount,
+                               t.amount AS max_amount
+                        FROM transactions t
+                        WHERE t.sender_id = :aid
+                          AND t.receiver_id IS NOT NULL
+                          AND t.receiver_id <> :aid
+                          AND t.amount >= 500
+                          AND t.created_at >= NOW() - INTERVAL '30 days'
                         UNION ALL
-                        SELECT t.sender_id, t.receiver_id, tr.depth + 1,
-                               tr.visited || t.receiver_id
+                        SELECT t.sender_id,
+                               t.receiver_id,
+                               tr.depth + 1,
+                               tr.visited || t.receiver_id,
+                               tr.first_ts,
+                               t.created_at AS last_ts,
+                               tr.first_amount,
+                               LEAST(tr.min_amount, t.amount) AS min_amount,
+                               GREATEST(tr.max_amount, t.amount) AS max_amount
                         FROM transactions t
                         JOIN trail tr ON t.sender_id = tr.receiver_id
                         WHERE tr.depth < 4
                           AND t.receiver_id IS NOT NULL
+                          AND t.amount >= 500
+                          AND t.created_at >= tr.last_ts
+                          AND t.created_at <= tr.first_ts + make_interval(hours => :win_h)
+                          AND ABS(t.amount - tr.first_amount) <= (tr.first_amount * :tol)
                           AND (t.receiver_id = :aid OR NOT (t.receiver_id = ANY(tr.visited)))
                     )
-                    SELECT depth, (receiver_id = :aid) AS closed_loop
+                    SELECT depth,
+                           visited,
+                           min_amount,
+                           max_amount,
+                           EXTRACT(EPOCH FROM (last_ts - first_ts)) / 60.0 AS elapsed_minutes
                     FROM trail
-                    ORDER BY closed_loop DESC, depth DESC
+                    WHERE receiver_id = :aid
+                      AND depth >= 2
+                    ORDER BY elapsed_minutes ASC, depth ASC
                     LIMIT 10
+                    """
+                ),
+                {"aid": aid, "win_h": safe_hours, "tol": safe_tol},
+            )
+        ).mappings().all()
+
+        open_chains = int(
+            await db.scalar(
+                text(
+                    """
+                    SELECT COUNT(*)
+                    FROM transactions
+                    WHERE sender_id = :aid
+                      AND receiver_id IS NOT NULL
+                      AND receiver_id <> :aid
+                      AND created_at >= NOW() - INTERVAL '30 days'
                     """
                 ),
                 {"aid": aid},
             )
-        ).mappings().all()
+            or 0
+        )
+
+        # Mask account numbers for any detected suspicious loops (for UI diagram).
+        all_ids = {uid for r in loop_rows[:3] for uid in (r["visited"] or [])}
+        if all_ids:
+            acc_rows = (
+                await db.execute(
+                    text("SELECT id, account_no FROM accounts WHERE id = ANY(:ids)"),
+                    {"ids": list(all_ids)},
+                )
+            ).all()
+            acct_no_map = {r.id: mask_account_no(r.account_no) for r in acc_rows}
+
+        sample_loops = [
+            {
+                "depth": int(r["depth"]),
+                "min_amount": str(Decimal(str(r["min_amount"])).quantize(Decimal("0.01"))),
+                "max_amount": str(Decimal(str(r["max_amount"])).quantize(Decimal("0.01"))),
+                "elapsed_minutes": round(float(r["elapsed_minutes"] or 0.0), 1),
+                "path_masked": [acct_no_map.get(uid, "FL******????") for uid in (r["visited"] or [])],
+            }
+            for r in loop_rows[:3]
+        ]
+
         return {
-            "chains_found": len(rows),
-            "closed_loop_detected": any(bool(r["closed_loop"]) for r in rows),
-            "max_depth": max((int(r["depth"]) for r in rows), default=0),
+            "suspicious_loops_found": len(loop_rows),
+            "closed_loop_detected": len(loop_rows) > 0,
+            "open_chains_count": open_chains,
+            "window_hours": safe_hours,
+            "amount_tolerance_pct": int(round(safe_tol * 100)),
+            "max_depth": max((int(r["depth"]) for r in loop_rows), default=0),
+            "sample_loops": sample_loops,
         }
 
     return await _run_readonly(_query)

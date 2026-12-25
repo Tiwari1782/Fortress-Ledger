@@ -21,9 +21,9 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=6)
     parser.add_argument(
         "--split",
-        choices=["dev", "held_out", "all"],
+        choices=["dev", "held_out", "held_out_v2", "all"],
         default="dev",
-        help="Dataset split for real evals (disjoint dev vs held_out).",
+        help="Dataset split for real evals (disjoint dev / held_out / held_out_v2).",
     )
     parser.add_argument(
         "--gate-min-accuracy",

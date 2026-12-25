@@ -99,6 +99,16 @@ Updated after every phase.
       - `p4-fix-dev` (`dev`, limit=6): **`2/6` (`0.3333`)**, `false_alarms=0`, `missed_fraud=0`, `incomplete=0`, **`rate_limit=4`** (Gemini `503` + Groq `400`), avg latency `24,412ms`.
       - `p4-fix-heldout` (`held_out`, limit=6): **`4/6` (`0.6667`)**, `missed_fraud=0` (4/4 fraud caught), `incomplete=0`, `rate_limit=0`, **`false_alarms=2`** (`HO-NORMAL-01`, `HO-NORMAL-02` both flagged `HIGH` due to coincidental closed loops created by random `enrich_chart_data.py` transactions), avg latency `47,966ms`.
     - **Full suite verified:** `pytest tests -q` from `backend/` → **`50 passed in 488.00s` (0 failed, 0 skipped)**.
+  - **Part 1 — False Alarm Fix, Groq 400 Fix, 503 Backoff, Outdated Proposals & Unseen `held_out_v2`:**
+    - Tightened `check_laundering_loops` in `ledger_server.py`: strictly forward-in-time within `72h`, amount tolerance `25%` (`>= $500`), closed loops returning to `account_id` (`depth >= 2`), returns `sample_loops` (`path_masked`, `min/max`, `elapsed_minutes`) and separate `open_chains_count`. Verified live: `FL1000000077` → `0` loops, `FL1000000079` → `0` loops, `FL1000000001` (real ring) → `1` loop (`50.0 min`, `$6,100–$6,200`).
+    - Updated `investigator_agent.py` (`CURRENT_PROMPT_VERSION = "p4-react-v3"`): a loop alone must never be rated `HIGH` without corroborating signals.
+    - Fixed Groq `400 tool_use_failed` and Gemini `503` instability in `llm_client.py`: Gemini `gemini-2.5-flash` retries `503`/`504` with exponential backoff (`0.8s`, `1.6s`); Groq default switched to `qwen/qwen3.8-27b` with `response_format={"type":"json_object"}` and automatic retry on `openai/gpt-oss-120b`.
+    - Marked older proposals as `outdated` non-destructively in `GET /api/admin/ai/approvals` (compares linked `ai_audit_logs.prompt_version` against `p4-react-v3`, preserves all history) + subtle `Outdated` badge in `ApprovalsView.jsx`.
+    - Created brand-new unseen `held_out_v2` split (`idx % 4 == 3`, `all_normals[3::4]`, disjoint from `dev` and inspected `held_out`).
+    - **Real eval scores (zero tuning to `held_out_v2`):**
+      - `p4-v3-dev` (`dev`, 6): **`5/6` (`0.8333`)**, `false_alarms=0`, `missed_fraud=1` (`FRAUD-TRAVEL-01`), `incomplete=0`, `rate_limit=0`, avg latency `44,736ms`.
+      - `p4-v3-heldout-v2` (`held_out_v2`, 6): **`5/6` (`0.8333`)**, `false_alarms=0`, `missed_fraud=1` (`FRAUD-TRAVEL-04`), `incomplete=0`, `rate_limit=0`, avg latency `32,068ms`.
+    - Verified: `tests/test_phase4_mcp_and_agent.py` **`12/12 passed`** (`40.14s`), `npm --prefix client run build` **passed** (`15.39s`).
 
 ## Pending
 - **User setup for live Phase 4 runs:** Optionally set `LLM_MODEL` (e.g. `gemini-2.5-flash`), `GROQ_MODEL` (e.g. `llama-3.1-8b-instant`), and a dedicated `READONLY_DATABASE_URL` role in `backend/.env`. Web search remains disabled (`WEB_SEARCH_ENABLED=false`) since paid search billing is avoided.

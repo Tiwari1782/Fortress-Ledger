@@ -51,6 +51,9 @@ def _node_for_server(server_key: str) -> str:
     }.get(server_key, "orchestrator")
 
 
+CURRENT_PROMPT_VERSION = "p4-react-v3"
+
+
 def _build_step_prompt(
     account_id: str,
     account_masked: str,
@@ -73,11 +76,13 @@ def _build_step_prompt(
         "(e.g. account summary, recent transactions, laundering loops).\n"
         "- Do not repeat a tool call with the same arguments.\n"
         "- Risk rubric based strictly on tool output:\n"
-        "  * LOW: no near-10k structuring, no fraud_summary hits, no spatial_log hits, no closed loops, "
-        "and ordinary transaction pace.\n"
-        "  * MEDIUM: a single mild or ambiguous signal without strong corroboration.\n"
-        "  * HIGH: strong or multiple corroborating red flags (structuring near $10k, closed laundering loop, "
-        "fraud_summary/spatial_log hits, or rapid pass-through bursts).\n\n"
+        "  * LOW: no near-10k structuring, no fraud_summary hits, no spatial_log hits, "
+        "suspicious_loops_found == 0, and ordinary transaction pace. Open chains alone are normal.\n"
+        "  * MEDIUM: a single isolated indicator (for example, suspicious_loops_found > 0 with NO "
+        "other red flags). A loop alone must NEVER be rated HIGH.\n"
+        "  * HIGH: strong or multiple corroborating red flags (e.g. fraud_summary_hits > 0, "
+        "spatial_log_hits > 0, near_10k_out >= 2, FROZEN status with hits, or suspicious_loops_found > 0 "
+        "CORROBORATED by at least one other red flag).\n\n"
         f"Observations so far:\n{obs}\n\n"
         "Respond ONLY with a single valid JSON object in ONE of these two shapes:\n"
         '1) Call a tool:\n{"action":"call_tool","tool":"<exact tool name>","arguments":{...},"reason":"short plain-English reason"}\n'
@@ -170,7 +175,7 @@ async def run_real_investigation(
                 decision=decision,
                 reason=reason[:1000],
                 model_version=mv[:64],
-                prompt_version="p4-react-v2",
+                prompt_version=CURRENT_PROMPT_VERSION,
                 duration_ms=max(0, int(duration_ms)),
                 demo=False,
             )
@@ -349,7 +354,14 @@ async def run_real_investigation(
                         ]
                     )
                 elif tool_name == "check_laundering_loops" and isinstance(raw_out, dict):
-                    tag = f"closed_loop:{raw_out.get('closed_loop_detected', False)}"
+                    loops_n = int(raw_out.get("suspicious_loops_found", 0))
+                    tag = f"suspicious_loops:{loops_n}"
+                    evidence_tags.append(f"open_chains:{raw_out.get('open_chains_count', 0)}")
+                    if raw_out.get("sample_loops"):
+                        first_loop = raw_out["sample_loops"][0]
+                        path_str = "->".join(first_loop.get("path_masked", []))
+                        if path_str:
+                            evidence_tags.append(f"loop_path:{path_str}")
                 evidence_tags.append(tag)
 
                 await emit_and_persist(

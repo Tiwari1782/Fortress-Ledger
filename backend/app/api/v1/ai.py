@@ -18,7 +18,7 @@ from app.mcp.registry import discover_all_tools
 from app.services.ai_stub_service import list_masked_accounts, run_stub_investigation
 from app.services.audit_anchor import save_audit_tip_anchor, verify_audit_tip_anchor
 from app.services.eval_runner import run_and_persist_stub_eval
-from app.services.investigator_agent import run_real_investigation
+from app.services.investigator_agent import CURRENT_PROMPT_VERSION, run_real_investigation
 from app.services.ws_manager import ws_manager
 
 router = APIRouter(tags=["ai"])
@@ -238,23 +238,48 @@ async def get_approvals(db: AsyncSession = Depends(get_db)) -> list[dict[str, An
     rows = (
         await db.execute(select(ProposedAction).order_by(desc(ProposedAction.created_at)).limit(50))
     ).scalars().all()
-    return [
-        {
-            "id": str(r.id),
-            "run_id": str(r.run_id) if r.run_id else None,
-            "target_masked": r.target_masked,
-            "action_type": r.action_type,
-            "stated_reason": r.stated_reason,
-            "evidence": r.evidence_json or [],
-            "status": r.status,
-            "decided_by": r.decided_by,
-            "decided_at": r.decided_at.isoformat() if r.decided_at else None,
-            "decision_note": r.decision_note,
-            "demo": r.demo,
-            "created_at": r.created_at.isoformat() if r.created_at else None,
-        }
-        for r in rows
-    ]
+    run_ids = [str(r.run_id) for r in rows if r.run_id]
+    prompt_by_run: dict[str, str] = {}
+    if run_ids:
+        audit_rows = (
+            await db.execute(
+                select(AIAuditLog.run_id, AIAuditLog.prompt_version)
+                .where(AIAuditLog.run_id.in_(run_ids))
+                .order_by(AIAuditLog.id.desc())
+            )
+        ).all()
+        for rid, pv in audit_rows:
+            if rid not in prompt_by_run and pv:
+                prompt_by_run[rid] = pv
+
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        pv = prompt_by_run.get(str(r.run_id)) if r.run_id else None
+        is_outdated = (not r.demo) and (pv != CURRENT_PROMPT_VERSION)
+        out.append(
+            {
+                "id": str(r.id),
+                "run_id": str(r.run_id) if r.run_id else None,
+                "target_masked": r.target_masked,
+                "action_type": r.action_type,
+                "stated_reason": r.stated_reason,
+                "evidence": r.evidence_json or [],
+                "status": r.status,
+                "prompt_version": pv,
+                "outdated": is_outdated,
+                "outdated_reason": (
+                    f"Generated under {pv or 'older prompt'} before loop-filter & false-alarm fix (audit history preserved)."
+                    if is_outdated
+                    else None
+                ),
+                "decided_by": r.decided_by,
+                "decided_at": r.decided_at.isoformat() if r.decided_at else None,
+                "decision_note": r.decision_note,
+                "demo": r.demo,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+        )
+    return out
 
 
 @admin_ai.post("/approvals/{action_id}/decision")

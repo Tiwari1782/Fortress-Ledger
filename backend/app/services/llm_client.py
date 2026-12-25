@@ -1,19 +1,23 @@
 """Free-tier LLM client: Gemini primary, Groq fallback (model names from config).
 
-Latency optimizations:
-- Gemini uses JSON MIME output + thinking_budget=0 for fast deterministic steps.
-- Groq uses response_format={"type": "json_object"} to prevent tool-call parse errors.
+Reliability & latency optimizations:
+- Gemini (`gemini-2.5-flash`) uses JSON MIME output + thinking_budget=0 and retries
+  transient 503/504 errors with exponential backoff before falling back to Groq.
+- Groq (`qwen/qwen3.8-27b`) uses response_format={"type": "json_object"} to avoid
+  tool_use_failed 400 errors; falls back to `openai/gpt-oss-120b` on 400/parse errors.
 - Per-call timeouts prevent a single stalled request from exhausting the run budget.
 """
 
 import json
 import re
+import time
 from typing import Any
 
 from app.core.config import get_settings
 
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
-DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
+DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b"
+GROQ_SECONDARY_FALLBACK_MODEL = "openai/gpt-oss-120b"
 
 
 class LLMUnavailableError(RuntimeError):
@@ -35,6 +39,11 @@ def _extract_json(text: str) -> dict[str, Any]:
     return data
 
 
+def _is_retryable_gemini_error(exc: Exception) -> bool:
+    txt = f"{type(exc).__name__}: {exc}".lower()
+    return any(tok in txt for tok in ("503", "unavailable", "504", "deadline_exceeded", "high demand"))
+
+
 def _call_gemini(prompt: str, model_name: str, api_key: str) -> str:
     from google import genai
     from google.genai import types
@@ -48,8 +57,20 @@ def _call_gemini(prompt: str, model_name: str, api_key: str) -> str:
         temperature=0.0,
         thinking_config=types.ThinkingConfig(thinking_budget=0),
     )
-    resp = client.models.generate_content(model=model_name, contents=prompt, config=cfg)
-    return resp.text or ""
+    last_exc: Exception | None = None
+    for attempt, delay_s in enumerate((0.0, 0.8, 1.6)):
+        if delay_s > 0:
+            time.sleep(delay_s)
+        try:
+            resp = client.models.generate_content(model=model_name, contents=prompt, config=cfg)
+            return resp.text or ""
+        except Exception as exc:
+            last_exc = exc
+            if attempt < 2 and _is_retryable_gemini_error(exc):
+                continue
+            raise
+    assert last_exc is not None
+    raise last_exc
 
 
 def _call_groq(prompt: str, model_name: str, api_key: str) -> str:
@@ -61,7 +82,7 @@ def _call_groq(prompt: str, model_name: str, api_key: str) -> str:
         messages=[
             {
                 "role": "system",
-                "content": "Respond with a single valid JSON object only. Never call native tools.",
+                "content": "Output exactly one valid JSON object. Never call native tools or functions.",
             },
             {"role": "user", "content": prompt},
         ],
@@ -77,6 +98,8 @@ def _classify_llm_error(err_text: str) -> str:
         return "rate_limit"
     if "timeout" in low or "timed out" in low:
         return "timeout"
+    if "503" in low or "unavailable" in low:
+        return "rate_limit"
     return "provider_error"
 
 
@@ -84,7 +107,7 @@ def generate_structured_assessment(
     prompt: str,
     on_fallback=None,
 ) -> dict[str, Any]:
-    """Call Gemini free tier first; fall back to Groq free tier on any error/rate limit.
+    """Call Gemini free tier (with 503 backoff) then Groq fallback (with 400 retry).
 
     Returns dict with keys: data, model_used, provider, fell_back, fallback_reason.
     """
@@ -113,21 +136,27 @@ def generate_structured_assessment(
         gemini_err = "GEMINI_API_KEY not configured"
 
     if groq_key:
-        try:
-            raw = _call_groq(prompt, groq_model, groq_key)
-            return {
-                "data": _extract_json(raw),
-                "model_used": groq_model,
-                "provider": "groq",
-                "fell_back": True,
-                "fallback_reason": gemini_err,
-            }
-        except Exception as exc:
-            groq_err = f"{type(exc).__name__}: {str(exc)[:180]}"
-            cause = _classify_llm_error(f"{gemini_err} {groq_err}")
-            raise LLMUnavailableError(
-                f"[{cause}] Gemini failed ({gemini_err}); Groq fallback failed ({groq_err})"
-            ) from exc
+        groq_candidates = [groq_model]
+        if groq_model != GROQ_SECONDARY_FALLBACK_MODEL:
+            groq_candidates.append(GROQ_SECONDARY_FALLBACK_MODEL)
+        last_groq_err = ""
+        for g_model in groq_candidates:
+            try:
+                raw = _call_groq(prompt, g_model, groq_key)
+                return {
+                    "data": _extract_json(raw),
+                    "model_used": g_model,
+                    "provider": "groq",
+                    "fell_back": True,
+                    "fallback_reason": gemini_err,
+                }
+            except Exception as exc:
+                last_groq_err = f"{type(exc).__name__}: {str(exc)[:180]}"
+                continue
+        cause = _classify_llm_error(f"{gemini_err} {last_groq_err}")
+        raise LLMUnavailableError(
+            f"[{cause}] Gemini failed ({gemini_err}); Groq fallback failed ({last_groq_err})"
+        )
 
     cause = _classify_llm_error(gemini_err)
     raise LLMUnavailableError(f"[{cause}] Gemini failed ({gemini_err}); GROQ_API_KEY not configured")

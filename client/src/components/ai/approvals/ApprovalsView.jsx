@@ -61,9 +61,19 @@ export default function ApprovalsView({ approvals, onRefresh }) {
                   <span className="font-mono text-xs" style={{ color: "var(--text-secondary)" }}>
                     {p.target_masked} · <span className="font-sans">{p.demo ? "Demo data" : "Live"}</span>
                   </span>
-                  <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border ${statusCls}`}>
-                    {p.status}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {p.outdated && (
+                      <span
+                        title={p.outdated_reason || "Outdated proposal"}
+                        className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border border-slate-400/40 bg-slate-500/10 text-slate-600 dark:text-slate-300"
+                      >
+                        Outdated
+                      </span>
+                    )}
+                    <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border ${statusCls}`}>
+                      {p.status}
+                    </span>
+                  </div>
                 </div>
                 <h3 className="font-bold text-sm" style={{ color: "var(--text-primary)" }}>
                   {p.action_type}

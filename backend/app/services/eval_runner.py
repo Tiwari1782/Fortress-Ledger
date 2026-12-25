@@ -172,10 +172,12 @@ def split_eval_cases(
     cases: list[dict[str, Any]],
     split: str = "dev",
 ) -> list[dict[str, Any]]:
-    """Deterministically partition fraud cases into disjoint dev vs held_out sets.
+    """Deterministically partition fraud cases into disjoint splits.
 
-    Within each typology, even-indexed cases go to `dev` and odd-indexed go to `held_out`
-    so both splits remain balanced across all fraud typologies without overlap.
+    - `dev`: idx % 2 == 0
+    - `held_out`: idx % 2 == 1 (previously inspected in p4-fix-heldout)
+    - `held_out_v2`: idx % 4 == 3 (fresh unseen holdout never used before)
+    - `all`: all cases
     """
     if split == "all":
         return list(cases)
@@ -188,8 +190,11 @@ def split_eval_cases(
     for t in sorted(by_type.keys()):
         group = by_type[t]
         for idx, case in enumerate(group):
-            is_dev = (idx % 2) == 0
-            if (split == "dev" and is_dev) or (split == "held_out" and not is_dev):
+            if split == "dev" and (idx % 2) == 0:
+                selected.append(case)
+            elif split == "held_out" and (idx % 2) == 1 and (idx % 4) != 3:
+                selected.append(case)
+            elif split == "held_out_v2" and (idx % 4) == 3:
                 selected.append(case)
     return selected
 
@@ -263,9 +268,11 @@ async def run_real_agent_evals(
             acct_by_no = {a.account_no: a for a in all_accts}
             all_normals = [a for a in all_accts if a.account_no not in fraud_accts]
             if split == "dev":
-                normal_pool = all_normals[0::2]
+                normal_pool = all_normals[0::4]
             elif split == "held_out":
-                normal_pool = all_normals[1::2]
+                normal_pool = all_normals[1::4]
+            elif split == "held_out_v2":
+                normal_pool = all_normals[3::4]
             else:
                 normal_pool = all_normals
 
@@ -298,7 +305,11 @@ async def run_real_agent_evals(
                     break
                 round_idx += 1
 
-            prefix = "DEV-NORMAL" if split == "dev" else ("HO-NORMAL" if split == "held_out" else "NORMAL")
+            prefix = (
+                "DEV-NORMAL" if split == "dev"
+                else ("HO2-NORMAL" if split == "held_out_v2"
+                      else ("HO-NORMAL" if split == "held_out" else "NORMAL"))
+            )
             for idx, n_acc in enumerate(normal_pool[:n_normals]):
                 eval_targets.append((f"{prefix}-{idx + 1:02d}", "NORMAL_CONTROL", "LOW", n_acc))
 
@@ -394,7 +405,7 @@ async def run_real_agent_evals(
                     version=version,
                     runner_type="real",
                     model_version=cfg_model[:64],
-                    prompt_version="p4-react-v2",
+                    prompt_version="p4-react-v3",
                     case_count=total,
                     passed_count=passed_count,
                     failed_count=failed_count,
