@@ -31,7 +31,9 @@ export default function AICommandCenter() {
 
   const activeAccountId = selectedAccount || accounts[0]?.account_id || "";
   const activeAccountLabel =
-    accounts.find((a) => a.account_id === activeAccountId)?.account_masked || "account";
+    accounts.find((a) => a.account_id === activeAccountId)?.account_no ||
+    accounts.find((a) => a.account_id === activeAccountId)?.account_masked ||
+    "account";
   const pendingCount = approvals.filter((a) => a.status === "PENDING").length;
 
   const startRun = async (simulateFail = false) => {
@@ -199,6 +201,7 @@ export default function AICommandCenter() {
                 />
                 <ActivityFeed
                   events={stream.visibleEvents}
+                  accounts={accounts}
                   activePhase={stream.activePhase}
                   finished={stream.finished}
                 />
@@ -216,7 +219,15 @@ export default function AICommandCenter() {
             )}
             {tab === "Evals" && <EvalsView evals={evals} speed={stream.speed} onRefresh={refresh} />}
             {tab === "Audit" && <AuditChainView audit={audit} speed={stream.speed} onRefresh={refresh} />}
-            {tab === "Approvals" && <ApprovalsView approvals={approvals} onRefresh={refresh} />}
+            {tab === "Approvals" && (
+              <ApprovalsView
+                approvals={approvals}
+                loading={loading}
+                error={error}
+                onRefresh={refresh}
+                onViewRun={() => setTab("Audit")}
+              />
+            )}
           </motion.div>
         )}
       </div>
