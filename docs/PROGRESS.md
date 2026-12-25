@@ -132,6 +132,12 @@ Updated after every phase.
     - Hardened `audit_anchor.py`: blocks anchor overwrite (`BLOCKED_TAMPERED` / HTTP `409`) if the saved hash no longer matches DB or any subsequent row lacks a valid 64-char hash; returns `behind_count` + `checked_at`.
     - Plain-English status (`"Verified"`, `"Verified, saved copy is N entries behind"`, `"Tampering detected"`), separated chain integrity vs run result, explained PostgreSQL sequence gaps, grouped entries by run with `Real`/`Demo`/`All` filter (`Real` default), hash copy buttons, `View case` link, side-by-side scrolling.
     - Verified: `test_phase3_audit_and_ai.py` **`5 passed`** (`27.34s`, incl. live tampered-anchor block on `TEST_DATABASE_URL`), `test_eval_metrics_and_suite.py` + `test_phase4_mcp_and_agent.py` **`16 passed`** (`66.93s`), `npm --prefix client run build` **passed** (`15.67s`).
+  - **Audit Evidence Vault Redesign & Root-Cause Fixes (committed separately):**
+    - Diagnosed `ai_audit_logs` even-number IDs (`2, 4, 6…`, 392 gaps of 1): `fn_ai_audit_chain_hash()` calls `nextval()` inside its advisory lock after PostgreSQL reserves the initial sequence ID (chain links remain intact). Updated UI note truthfully (no renumbering).
+    - Diagnosed 20 `TOOL_ERROR`s from server-prefixed names (`mcp_ledger.get_recent_transactions`, `mcp_ledger.check_laundering_loops`); added `resolve_discovered_tool()` in `mcp/registry.py` (accepts `server.tool` ONLY when server & bare tool match runtime discovery; rejects mismatched/unknown prefixes).
+    - Upgraded `useAiData.js` from `Promise.all` to `Promise.allSettled` so any failing request is named explicitly with HTTP status without blanking other tabs.
+    - Redesigned Audit tab into modular **Evidence Vault**: `VaultHero.jsx`, `AuditRunChain.jsx`, `AuditBlockCard.jsx`, `AuditChainView.jsx` (vault seal ring animation, green lock/red broken link, compact run folders with step dots/duration/model/result, horizontal chain + duration bars, hash fingerprint index card with raw toggle, search/filters by account/result/tool/Real-or-Demo).
+    - Verified: `tests/test_phase4_mcp_and_agent.py` **`15 passed`** (`42.13s`), `npm --prefix client run build` **passed** (`14.67s`).
 
 ## Pending
 - **User setup for live Phase 4 runs:** Optionally set `LLM_MODEL` (e.g. `gemini-2.5-flash`), `GROQ_MODEL` (e.g. `llama-3.1-8b-instant`), and a dedicated `READONLY_DATABASE_URL` role in `backend/.env`. Web search remains disabled (`WEB_SEARCH_ENABLED=false`) since paid search billing is avoided.

@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import api from "../../../api/axios";
 
+const ENDPOINTS = [
+  { key: "accounts", path: "/admin/ai/accounts" },
+  { key: "runs", path: "/admin/ai/runs" },
+  { key: "evals", path: "/admin/ai/evals" },
+  { key: "audit", path: "/admin/ai/audit" },
+  { key: "approvals", path: "/admin/ai/approvals" },
+];
+
 export default function useAiData() {
   const [accounts, setAccounts] = useState([]);
   const [runs, setRuns] = useState([]);
@@ -12,28 +20,29 @@ export default function useAiData() {
 
   const refresh = useCallback(async () => {
     setError("");
-    try {
-      const [accRes, runsRes, evalRes, auditRes, appRes] = await Promise.all([
-        api.get("/admin/ai/accounts"),
-        api.get("/admin/ai/runs"),
-        api.get("/admin/ai/evals"),
-        api.get("/admin/ai/audit"),
-        api.get("/admin/ai/approvals"),
-      ]);
-      setAccounts(accRes.data || []);
-      setRuns(runsRes.data || []);
-      setEvals(evalRes.data || { runs: [], results: [], failed_cases: [] });
-      setAudit(auditRes.data || { anchor: {}, entries: [] });
-      setApprovals(appRes.data || []);
-    } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-          err.response?.data?.error ||
-          "Could not load AI Command Center data."
-      );
-    } finally {
-      setLoading(false);
+    const settled = await Promise.allSettled(ENDPOINTS.map((e) => api.get(e.path)));
+    const failures = [];
+
+    settled.forEach((res, i) => {
+      const ep = ENDPOINTS[i];
+      if (res.status === "fulfilled") {
+        const data = res.value.data;
+        if (ep.key === "accounts") setAccounts(data || []);
+        else if (ep.key === "runs") setRuns(data || []);
+        else if (ep.key === "evals") setEvals(data || { runs: [], results: [], failed_cases: [] });
+        else if (ep.key === "audit") setAudit(data || { anchor: {}, entries: [] });
+        else if (ep.key === "approvals") setApprovals(data || []);
+      } else {
+        const status = res.reason?.response?.status;
+        const detail = res.reason?.response?.data?.detail || res.reason?.response?.data?.error || res.reason?.message;
+        failures.push(`GET /api${ep.path}${status ? ` (${status})` : ""}${detail ? `: ${detail}` : ""}`);
+      }
+    });
+
+    if (failures.length > 0) {
+      setError(`Failed request(s): ${failures.join(" · ")}`);
     }
+    setLoading(false);
   }, []);
 
   useEffect(() => {

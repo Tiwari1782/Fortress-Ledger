@@ -59,6 +59,24 @@ async def discover_all_tools() -> list[dict[str, Any]]:
     return discovered
 
 
+def resolve_discovered_tool(tool_name: str) -> tuple[str | None, str]:
+    """Resolve bare or `server.tool` prefixed names strictly against discovered tools.
+
+    Only accepts a prefix if it names a real server in SERVERS AND the bare tool
+    actually belongs to that exact server in `_TOOL_SERVER_CACHE`.
+    """
+    raw = (tool_name or "").strip()
+    if not raw:
+        return None, ""
+    if raw in _TOOL_SERVER_CACHE:
+        return _TOOL_SERVER_CACHE[raw], raw
+    if "." in raw:
+        prefix, bare = raw.split(".", 1)
+        if prefix in SERVERS and _TOOL_SERVER_CACHE.get(bare) == prefix:
+            return prefix, bare
+    return None, raw
+
+
 async def execute_mcp_tool(
     tool_name: str,
     arguments: dict[str, Any],
@@ -76,10 +94,10 @@ async def execute_mcp_tool(
     if role != "ADMIN":
         raise MCPAccessDenied("Access denied: ADMIN role required for investigator MCP tools.")
 
-    owner_key = _TOOL_SERVER_CACHE.get(tool_name)
+    owner_key, resolved_name = resolve_discovered_tool(tool_name)
     if owner_key is None:
         await discover_all_tools()
-        owner_key = _TOOL_SERVER_CACHE.get(tool_name)
+        owner_key, resolved_name = resolve_discovered_tool(tool_name)
     if owner_key is None or owner_key not in SERVERS:
         raise MCPAccessDenied(f"Unknown or unapproved MCP tool: {tool_name}")
 
@@ -87,6 +105,6 @@ async def execute_mcp_tool(
     clean_args = dict(arguments or {})
     with session_role_context(role):
         async with Client(server) as client:
-            result = await client.call_tool(tool_name, clean_args)
+            result = await client.call_tool(resolved_name, clean_args)
     raw = _extract_result_payload(result)
-    return owner_key, raw, wrap_untrusted_text(f"{owner_key}.{tool_name}", raw)
+    return owner_key, raw, wrap_untrusted_text(f"{owner_key}.{resolved_name}", raw)
