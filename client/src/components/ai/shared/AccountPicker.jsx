@@ -19,6 +19,7 @@ export default function AccountPicker({ accounts, value, onChange }) {
     if (!q) return accounts;
     return accounts.filter(
       (a) =>
+        (a.account_no || "").toLowerCase().includes(q) ||
         a.account_masked.toLowerCase().includes(q) ||
         a.email_masked.toLowerCase().includes(q) ||
         (a.status || "").toLowerCase().includes(q)
@@ -92,7 +93,7 @@ export default function AccountPicker({ accounts, value, onChange }) {
         </span>
         <span className="flex-1 min-w-0">
           <span className="block font-mono text-xs font-bold leading-tight truncate">
-            {selected?.account_masked || "Select account"}
+            {selected?.account_no || selected?.account_masked || "Select account"}
           </span>
           <span
             className="block text-[10px] font-medium leading-tight truncate"
@@ -171,7 +172,7 @@ export default function AccountPicker({ accounts, value, onChange }) {
                             className="block font-mono text-xs font-bold truncate"
                             style={{ color: "var(--text-primary)" }}
                           >
-                            {acc.account_masked}
+                            {acc.account_no || acc.account_masked}
                           </span>
                           <span
                             className="block text-[10px] truncate"

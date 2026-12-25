@@ -42,6 +42,7 @@ async def list_masked_accounts(db: AsyncSession, limit: int = 50) -> list[dict[s
     return [
         {
             "account_id": str(r.id),
+            "account_no": r.account_no,
             "account_masked": mask_account_no(r.account_no),
             "email_masked": mask_email(r.email),
             "status": r.status,

@@ -41,24 +41,87 @@ export default function useAiStream() {
 
   useEffect(() => {
     let active = true;
-    const ws = new WebSocket(getAiWsUrl());
-    ws.onopen = () => active && (setConnected(true), setWsError(""));
-    ws.onerror = () => active && setWsError("Live event stream disconnected.");
-    ws.onclose = () => active && setConnected(false);
-    ws.onmessage = (evt) => {
+    let ws = null;
+    let reconnectTimer = null;
+    let pingTimer = null;
+    let attempt = 0;
+
+    const connect = () => {
       if (!active) return;
       try {
-        const payload = JSON.parse(evt.data);
-        if (payload?.event === "ai_event" && payload.data) enqueue(payload.data);
+        ws = new WebSocket(getAiWsUrl());
       } catch {
-        // ignore malformed frames
+        scheduleReconnect();
+        return;
       }
+
+      ws.onopen = () => {
+        if (!active) {
+          ws.close();
+          return;
+        }
+        attempt = 0;
+        setConnected(true);
+        setWsError("");
+        pingTimer = setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            try {
+              ws.send("ping");
+            } catch {
+              // ignored; onclose handles reconnect
+            }
+          }
+        }, 25000);
+      };
+
+      ws.onerror = () => {
+        if (active) setWsError("Reconnecting live event stream…");
+      };
+
+      ws.onclose = () => {
+        if (pingTimer) {
+          clearInterval(pingTimer);
+          pingTimer = null;
+        }
+        if (!active) return;
+        setConnected(false);
+        scheduleReconnect();
+      };
+
+      ws.onmessage = (evt) => {
+        if (!active) return;
+        try {
+          const payload = JSON.parse(evt.data);
+          if (payload?.event === "ai_event" && payload.data) enqueue(payload.data);
+        } catch {
+          // ignore malformed frames
+        }
+      };
     };
+
+    const scheduleReconnect = () => {
+      if (!active || reconnectTimer) return;
+      const delay = Math.min(1000 * 2 ** attempt, 12000);
+      attempt += 1;
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        connect();
+      }, delay);
+    };
+
+    connect();
+
     return () => {
       active = false;
-      ws.onmessage = null;
-      if (ws.readyState === WebSocket.OPEN) ws.close();
-      else if (ws.readyState === WebSocket.CONNECTING) ws.onopen = () => ws.close();
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (pingTimer) clearInterval(pingTimer);
+      if (ws) {
+        ws.onmessage = null;
+        ws.onclose = null;
+        ws.onerror = null;
+        if (ws.readyState === WebSocket.OPEN) ws.close();
+        else if (ws.readyState === WebSocket.CONNECTING) ws.onopen = () => ws.close();
+      }
     };
   }, [enqueue]);
 

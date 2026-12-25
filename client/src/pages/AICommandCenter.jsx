@@ -21,7 +21,7 @@ import ApprovalsView from "../components/ai/approvals/ApprovalsView";
 const TABS = ["Live", "Pipeline", "Evals", "Audit", "Approvals"];
 
 export default function AICommandCenter() {
-  const { accounts, evals, audit, approvals, loading, error, refresh } = useAiData();
+  const { accounts, evals, audit, approvals, loading, error, refresh, selectEvalRun } = useAiData();
   const stream = useAiStream();
 
   const [tab, setTab] = useState("Live");
@@ -34,7 +34,14 @@ export default function AICommandCenter() {
     accounts.find((a) => a.account_id === activeAccountId)?.account_no ||
     accounts.find((a) => a.account_id === activeAccountId)?.account_masked ||
     "account";
-  const pendingCount = approvals.filter((a) => a.status === "PENDING").length;
+  const pendingCount = approvals.filter(
+    (a) => a.status === "PENDING" && !a.outdated && !a.superseded
+  ).length;
+  const isDemoRun = Boolean(
+    caseFile?.demo ||
+      (stream.visibleEvents.length > 0 && stream.visibleEvents.every((e) => e.demo))
+  );
+  const isDevMode = Boolean(import.meta.env.DEV);
 
   const startRun = async (simulateFail = false) => {
     if (!activeAccountId) {
@@ -87,21 +94,24 @@ export default function AICommandCenter() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400">
-              Demo data
-            </span>
+          <div className="flex flex-wrap lg:flex-nowrap items-center gap-2.5">
+            {isDemoRun && (
+              <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                Demo data
+              </span>
+            )}
             <div
-              className="flex items-center gap-2 px-3.5 py-2 rounded-full border glass"
+              className="flex items-center gap-2 px-3 py-2 rounded-full border glass whitespace-nowrap"
               style={{ borderColor: "var(--border-default)" }}
+              title={stream.wsError || (stream.connected ? "Connected to /ws/ai" : "Attempting auto-reconnect")}
             >
               <span
                 className={`w-2 h-2 rounded-full ${
-                  stream.connected ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
+                  stream.connected ? "bg-emerald-500 animate-pulse" : "bg-amber-500 animate-pulse"
                 }`}
               />
               <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--text-primary)" }}>
-                {stream.connected ? "WS Live" : "WS Offline"}
+                {stream.connected ? "WS Live" : "Reconnecting"}
               </span>
             </div>
             {accounts.length > 0 && (
@@ -115,40 +125,44 @@ export default function AICommandCenter() {
               type="button"
               disabled={running || !activeAccountId}
               onClick={() => startRun(false)}
-              className="px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-white shadow-lg flex items-center gap-2 hover:opacity-90 ai-btn-press disabled:opacity-50"
+              className="px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-white shadow-lg flex items-center gap-2 hover:opacity-90 ai-btn-press disabled:opacity-50 whitespace-nowrap"
               style={{ background: "var(--brand-primary)" }}
             >
               {stream.finished ? <RotateCcw size={14} /> : <Play size={14} />}
               {running ? "Investigating…" : stream.finished ? "Run Again" : `Investigate ${activeAccountLabel}`}
             </button>
-            <button
-              type="button"
-              disabled={running || !activeAccountId}
-              onClick={() => startRun(true)}
-              className="px-4 py-2.5 rounded-xl border font-bold text-xs uppercase tracking-wider ai-btn-press disabled:opacity-50"
-              style={{
-                background: "var(--bg-card)",
-                borderColor: "var(--border-default)",
-                color: "var(--text-primary)",
-              }}
-            >
-              Simulate Fail
-            </button>
+            {isDevMode && (
+              <button
+                type="button"
+                disabled={running || !activeAccountId}
+                onClick={() => startRun(true)}
+                className="px-3.5 py-2.5 rounded-xl border font-bold text-xs uppercase tracking-wider ai-btn-press disabled:opacity-50 whitespace-nowrap"
+                style={{
+                  background: "var(--bg-card)",
+                  borderColor: "var(--border-default)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                Simulate Fail
+              </button>
+            )}
           </div>
         </div>
 
-        <ReplayBar
-          total={stream.events.length}
-          cursor={stream.cursor}
-          paused={stream.paused}
-          speed={stream.speed}
-          activePhase={stream.activePhase}
-          finished={stream.finished}
-          onTogglePause={stream.togglePause}
-          onSeek={stream.seek}
-          onReplay={stream.replay}
-          onSpeedChange={stream.setSpeed}
-        />
+        {(tab === "Live" || tab === "Pipeline") && (
+          <ReplayBar
+            total={stream.events.length}
+            cursor={stream.cursor}
+            paused={stream.paused}
+            speed={stream.speed}
+            activePhase={stream.activePhase}
+            finished={stream.finished}
+            onTogglePause={stream.togglePause}
+            onSeek={stream.seek}
+            onReplay={stream.replay}
+            onSpeedChange={stream.setSpeed}
+          />
+        )}
 
         <nav
           className="sticky top-20 z-30 p-1.5 rounded-2xl border glass flex gap-1.5 overflow-x-auto backdrop-blur-md"
@@ -212,13 +226,32 @@ export default function AICommandCenter() {
             )}
             {tab === "Pipeline" && (
               <PipelineTrack
+                events={stream.visibleEvents}
                 nodeStates={stream.nodeStates}
                 hasEvents={stream.visibleEvents.length > 0}
                 finished={stream.finished}
+                paused={stream.paused}
+                speed={stream.speed}
+                onTogglePause={stream.togglePause}
+                onReplay={stream.replay}
+                onSpeedChange={stream.setSpeed}
               />
             )}
-            {tab === "Evals" && <EvalsView evals={evals} speed={stream.speed} onRefresh={refresh} />}
-            {tab === "Audit" && <AuditChainView audit={audit} speed={stream.speed} onRefresh={refresh} />}
+            {tab === "Evals" && (
+              <EvalsView
+                evals={evals}
+                onRefresh={refresh}
+                onOpenAudit={() => setTab("Audit")}
+                onSelectRun={selectEvalRun}
+              />
+            )}
+            {tab === "Audit" && (
+              <AuditChainView
+                audit={audit}
+                onRefresh={refresh}
+                onViewCase={() => setTab("Approvals")}
+              />
+            )}
             {tab === "Approvals" && (
               <ApprovalsView
                 approvals={approvals}
