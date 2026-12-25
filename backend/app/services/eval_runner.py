@@ -168,14 +168,69 @@ async def run_and_persist_stub_eval(
     }
 
 
+def split_eval_cases(
+    cases: list[dict[str, Any]],
+    split: str = "dev",
+) -> list[dict[str, Any]]:
+    """Deterministically partition fraud cases into disjoint dev vs held_out sets.
+
+    Within each typology, even-indexed cases go to `dev` and odd-indexed go to `held_out`
+    so both splits remain balanced across all fraud typologies without overlap.
+    """
+    if split == "all":
+        return list(cases)
+    by_type: dict[str, list[dict[str, Any]]] = {}
+    for c in cases:
+        t = str(c.get("typology", "UNKNOWN"))
+        by_type.setdefault(t, []).append(c)
+
+    selected: list[dict[str, Any]] = []
+    for t in sorted(by_type.keys()):
+        group = by_type[t]
+        for idx, case in enumerate(group):
+            is_dev = (idx % 2) == 0
+            if (split == "dev" and is_dev) or (split == "held_out" and not is_dev):
+                selected.append(case)
+    return selected
+
+
+def _classify_failure_cause(out: dict[str, Any] | None, exc: Exception | None = None) -> str:
+    """Classify a failed eval case as timeout, rate_limit, missing_data, or wrong_reasoning."""
+    if exc is not None:
+        txt = f"{type(exc).__name__}: {exc}".lower()
+        if "429" in txt or "rate" in txt or "quota" in txt or "resourceexhausted" in txt:
+            return "rate_limit"
+        if "timeout" in txt or "timed out" in txt:
+            return "timeout"
+        return "missing_data"
+
+    assert out is not None
+    fc = str(out.get("failure_cause") or "").lower()
+    if fc in {"timeout", "step_limit"}:
+        return "timeout"
+    if fc == "rate_limit":
+        return "rate_limit"
+    if fc == "provider_error":
+        return "rate_limit"
+
+    tools_called = out.get("tools_called") or []
+    summary_low = str(out.get("summary") or "").lower()
+    if len(tools_called) == 0 or "found': false" in summary_low or '"found": false' in summary_low:
+        return "missing_data"
+    return "wrong_reasoning"
+
+
 async def run_real_agent_evals(
     version: str = "p4-baseline",
     limit: int = 6,
+    split: str = "dev",
     dataset_path: Path | None = None,
 ) -> dict[str, Any]:
     """Run real Phase 4 investigator agent on fraud + normal accounts (never exposes labels).
 
-    Rate limits, timeouts, and errors count strictly as FAIL (never pass/skip).
+    - `split`: "dev" | "held_out" | "all" (disjoint fraud + normal control pools).
+    - Rate limits, timeouts, and errors count strictly as FAIL (never pass/skip).
+    - Every failed case records tools_called, actual answer, and failure cause.
     """
     from sqlalchemy import select
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -185,36 +240,72 @@ async def run_real_agent_evals(
     from app.models.core import Account
     from app.services.investigator_agent import run_real_investigation
 
-    cases = load_eval_cases(dataset_path=dataset_path, limit=max(1, limit))
+    all_cases = load_eval_cases(dataset_path=dataset_path, limit=0)
+    fraud_accts = {a for c in all_cases for a in c.get("accounts", [])}
+    split_cases = split_eval_cases(all_cases, split=split)
+
     engine = build_async_engine(get_settings().database_url)
     sm = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
 
     results: list[dict[str, Any]] = []
+    failed_details: list[dict[str, Any]] = []
     run_id = uuid.uuid4()
     total_latency = 0
+    false_alarms = 0
+    missed_fraud = 0
+    incomplete_count = 0
+    rate_limit_count = 0
 
     try:
         async with sm() as db:
-            # Map fraud account numbers outside the agent prompt strictly for grading.
-            fraud_accts = {a for c in cases for a in c.get("accounts", [])}
-            all_accts = (await db.execute(select(Account))).scalars().all()
+            # Map accounts outside the agent prompt strictly for grading.
+            all_accts = (await db.execute(select(Account).order_by(Account.account_no.asc()))).scalars().all()
             acct_by_no = {a.account_no: a for a in all_accts}
-            normal_accts = [a for a in all_accts if a.account_no not in fraud_accts][:2]
+            all_normals = [a for a in all_accts if a.account_no not in fraud_accts]
+            if split == "dev":
+                normal_pool = all_normals[0::2]
+            elif split == "held_out":
+                normal_pool = all_normals[1::2]
+            else:
+                normal_pool = all_normals
 
-            # Build balanced small evaluation set (fraud cases + normal controls).
+            n_normals = min(2, max(1, limit // 3), len(normal_pool))
+            n_fraud = max(1, limit - n_normals)
             eval_targets: list[tuple[str, str, str, Account]] = []
-            for c in cases:
-                if len(eval_targets) >= max(1, limit - len(normal_accts)):
+
+            # Pick diverse typologies in round-robin order for small limits.
+            seen_ids: set[str] = set()
+            by_typ: dict[str, list[dict[str, Any]]] = {}
+            for c in split_cases:
+                by_typ.setdefault(str(c.get("typology", "UNKNOWN")), []).append(c)
+            typ_keys = sorted(by_typ.keys())
+            round_idx = 0
+            while len(eval_targets) < n_fraud and typ_keys:
+                added_any = False
+                for tk in typ_keys:
+                    if len(eval_targets) >= n_fraud:
+                        break
+                    grp = by_typ[tk]
+                    if round_idx < len(grp):
+                        c = grp[round_idx]
+                        acct_no = (c.get("accounts") or [None])[0]
+                        acc = acct_by_no.get(acct_no)
+                        if acc is not None and c["case_id"] not in seen_ids:
+                            seen_ids.add(c["case_id"])
+                            eval_targets.append((c["case_id"], c["typology"], c.get("expected_risk", "HIGH"), acc))
+                            added_any = True
+                if not added_any:
                     break
-                acct_no = (c.get("accounts") or [None])[0]
-                acc = acct_by_no.get(acct_no)
-                if acc is not None:
-                    eval_targets.append((c["case_id"], c["typology"], c.get("expected_risk", "HIGH"), acc))
-            for idx, n_acc in enumerate(normal_accts):
-                eval_targets.append((f"NORMAL-{idx + 1:02d}", "NORMAL_CONTROL", "LOW", n_acc))
+                round_idx += 1
+
+            prefix = "DEV-NORMAL" if split == "dev" else ("HO-NORMAL" if split == "held_out" else "NORMAL")
+            for idx, n_acc in enumerate(normal_pool[:n_normals]):
+                eval_targets.append((f"{prefix}-{idx + 1:02d}", "NORMAL_CONTROL", "LOW", n_acc))
 
             for case_id, typology, expected_risk, acc in eval_targets:
                 t0 = time.perf_counter()
+                tools_called: list[str] = []
+                cause: str | None = None
                 try:
                     out = await run_real_investigation(
                         db=db,
@@ -224,18 +315,41 @@ async def run_real_agent_evals(
                     )
                     dur = int((time.perf_counter() - t0) * 1000)
                     total_latency += dur
+                    tools_called = list(out.get("tools_called") or [])
                     actual = str(out.get("risk_level", "ERROR")).upper()
-                    passed = out.get("status") == "DONE" and (
+                    status = str(out.get("status", "FAILED")).upper()
+
+                    passed = status == "DONE" and (
                         (expected_risk == "HIGH" and actual in {"HIGH", "MEDIUM"})
                         or (expected_risk == "LOW" and actual == "LOW")
                     )
-                    reason = out.get("summary") or "Evaluated by real agent."
+                    summary_txt = str(out.get("summary") or "Evaluated by real agent.")
+                    if not passed:
+                        cause = _classify_failure_cause(out)
+                        if cause == "timeout":
+                            incomplete_count += 1
+                        elif cause == "rate_limit":
+                            rate_limit_count += 1
+                        elif expected_risk == "LOW" and actual in {"HIGH", "MEDIUM"}:
+                            false_alarms += 1
+                        elif expected_risk == "HIGH" and actual == "LOW":
+                            missed_fraud += 1
+                    reason = (
+                        f"tools={','.join(tools_called) or 'none'}"
+                        + (f" | cause={cause}" if cause else "")
+                        + f" | {summary_txt}"
+                    )
                 except Exception as exc:
                     dur = int((time.perf_counter() - t0) * 1000)
                     total_latency += dur
                     actual = "ERROR"
                     passed = False
-                    reason = f"Failed/rate-limited (counted as FAIL): {type(exc).__name__}: {str(exc)[:160]}"
+                    cause = _classify_failure_cause(None, exc=exc)
+                    if cause == "timeout":
+                        incomplete_count += 1
+                    elif cause == "rate_limit":
+                        rate_limit_count += 1
+                    reason = f"tools=none | cause={cause} | {type(exc).__name__}: {str(exc)[:160]}"
 
                 results.append(
                     {
@@ -246,9 +360,22 @@ async def run_real_agent_evals(
                         "passed": passed,
                         "score": Decimal("1.0000") if passed else Decimal("0.0000"),
                         "latency_ms": dur,
-                        "reason": reason,
+                        "reason": reason[:1000],
                     }
                 )
+                if not passed:
+                    failed_details.append(
+                        {
+                            "case_id": case_id,
+                            "typology": typology,
+                            "expected_risk": expected_risk,
+                            "actual_risk": actual,
+                            "tools_called": tools_called,
+                            "cause": cause,
+                            "latency_ms": dur,
+                            "reason": reason[:500],
+                        }
+                    )
 
             total = len(results)
             passed_count = sum(1 for r in results if r["passed"])
@@ -259,14 +386,15 @@ async def run_real_agent_evals(
                 else Decimal("0.0000")
             )
             avg_lat = int(total_latency / total) if total else 0
+            cfg_model = get_settings().llm_model.strip() or "gemini-2.5-flash"
 
             db.add(
                 EvalRun(
                     id=run_id,
                     version=version,
                     runner_type="real",
-                    model_version=(get_settings().llm_model or "gemini-2.5-flash")[:64],
-                    prompt_version="p4-single-v1",
+                    model_version=cfg_model[:64],
+                    prompt_version="p4-react-v2",
                     case_count=total,
                     passed_count=passed_count,
                     failed_count=failed_count,
@@ -286,15 +414,21 @@ async def run_real_agent_evals(
             return {
                 "id": str(run_id),
                 "version": version,
+                "split": split,
                 "runner_type": "real",
+                "model_version": cfg_model,
                 "case_count": total,
                 "passed_count": passed_count,
                 "failed_count": failed_count,
+                "false_alarms": false_alarms,
+                "missed_fraud": missed_fraud,
+                "incomplete_count": incomplete_count,
+                "rate_limit_count": rate_limit_count,
                 "accuracy": float(accuracy),
                 "total_cost_usd": 0.0,
                 "avg_latency_ms": avg_lat,
                 "demo": False,
-                "failed_cases": [r["case_id"] for r in results if not r["passed"]],
+                "failed_cases": failed_details,
             }
     finally:
         await engine.dispose()

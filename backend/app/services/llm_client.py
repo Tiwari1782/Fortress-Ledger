@@ -1,4 +1,10 @@
-"""Free-tier LLM client: Gemini primary, Groq fallback (model names from config)."""
+"""Free-tier LLM client: Gemini primary, Groq fallback (model names from config).
+
+Latency optimizations:
+- Gemini uses JSON MIME output + thinking_budget=0 for fast deterministic steps.
+- Groq uses response_format={"type": "json_object"} to prevent tool-call parse errors.
+- Per-call timeouts prevent a single stalled request from exhausting the run budget.
+"""
 
 import json
 import re
@@ -6,8 +12,8 @@ from typing import Any
 
 from app.core.config import get_settings
 
-DEFAULT_GEMINI_FALLBACK_TAG = "gemini-free"
-DEFAULT_GROQ_FALLBACK_TAG = "groq-free"
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
 
 
 class LLMUnavailableError(RuntimeError):
@@ -31,22 +37,47 @@ def _extract_json(text: str) -> dict[str, Any]:
 
 def _call_gemini(prompt: str, model_name: str, api_key: str) -> str:
     from google import genai
+    from google.genai import types
 
-    client = genai.Client(api_key=api_key)
-    resp = client.models.generate_content(model=model_name, contents=prompt)
+    client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=20_000),
+    )
+    cfg = types.GenerateContentConfig(
+        response_mime_type="application/json",
+        temperature=0.0,
+        thinking_config=types.ThinkingConfig(thinking_budget=0),
+    )
+    resp = client.models.generate_content(model=model_name, contents=prompt, config=cfg)
     return resp.text or ""
 
 
 def _call_groq(prompt: str, model_name: str, api_key: str) -> str:
     from groq import Groq
 
-    client = Groq(api_key=api_key)
+    client = Groq(api_key=api_key, timeout=20.0)
     resp = client.chat.completions.create(
         model=model_name,
-        messages=[{"role": "user", "content": prompt}],
+        messages=[
+            {
+                "role": "system",
+                "content": "Respond with a single valid JSON object only. Never call native tools.",
+            },
+            {"role": "user", "content": prompt},
+        ],
         temperature=0.0,
+        response_format={"type": "json_object"},
     )
     return (resp.choices[0].message.content or "") if resp.choices else ""
+
+
+def _classify_llm_error(err_text: str) -> str:
+    low = err_text.lower()
+    if "429" in low or "rate" in low or "quota" in low or "resourceexhausted" in low:
+        return "rate_limit"
+    if "timeout" in low or "timed out" in low:
+        return "timeout"
+    return "provider_error"
 
 
 def generate_structured_assessment(
@@ -60,8 +91,8 @@ def generate_structured_assessment(
     settings = get_settings()
     gemini_key = settings.gemini_api_key.strip()
     groq_key = settings.groq_api_key.strip()
-    gemini_model = settings.llm_model.strip() or "gemini-3.5-flash"
-    groq_model = settings.groq_model.strip() or "openai/gpt-oss-20b"
+    gemini_model = settings.llm_model.strip() or DEFAULT_GEMINI_MODEL
+    groq_model = settings.groq_model.strip() or DEFAULT_GROQ_MODEL
 
     gemini_err: str | None = None
     if gemini_key:
@@ -93,8 +124,10 @@ def generate_structured_assessment(
             }
         except Exception as exc:
             groq_err = f"{type(exc).__name__}: {str(exc)[:180]}"
+            cause = _classify_llm_error(f"{gemini_err} {groq_err}")
             raise LLMUnavailableError(
-                f"Gemini failed ({gemini_err}); Groq fallback failed ({groq_err})"
+                f"[{cause}] Gemini failed ({gemini_err}); Groq fallback failed ({groq_err})"
             ) from exc
 
-    raise LLMUnavailableError(f"Gemini failed ({gemini_err}); GROQ_API_KEY not configured")
+    cause = _classify_llm_error(gemini_err)
+    raise LLMUnavailableError(f"[{cause}] Gemini failed ({gemini_err}); GROQ_API_KEY not configured")

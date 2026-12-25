@@ -39,9 +39,9 @@ def validate_allowlisted_get_url(url: str, method: str = "GET") -> str:
 
 
 @api_mcp.tool()
-async def fetch_allowlisted_get(url: str, method: str = "GET", caller_role: str = "") -> dict[str, Any]:
+async def fetch_allowlisted_get(url: str, method: str = "GET") -> dict[str, Any]:
     """Perform a GET-only request strictly to hostnames listed in ALLOWED_API_HOSTS."""
-    require_admin_role(caller_role)
+    require_admin_role()
     safe_url = validate_allowlisted_get_url(url, method=method)
     async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client:
         resp = await client.get(safe_url)

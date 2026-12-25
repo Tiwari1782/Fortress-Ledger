@@ -21,22 +21,31 @@ def _db_url() -> str:
     return s.readonly_database_url or s.database_url
 
 
+_ENGINE_CACHE: dict[str, Any] = {}
+
+
+def _get_sessionmaker() -> async_sessionmaker[AsyncSession]:
+    url = _db_url()
+    sm = _ENGINE_CACHE.get(url)
+    if sm is None:
+        engine = build_async_engine(url)
+        sm = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+        _ENGINE_CACHE[url] = sm
+    return sm
+
+
 async def _run_readonly(query_fn):
-    engine = build_async_engine(_db_url())
-    sm = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
-    try:
-        async with sm() as db:
-            # Force PostgreSQL read-only transaction even when using fallback URL.
-            await db.execute(text("SET TRANSACTION READ ONLY"))
-            return await query_fn(db)
-    finally:
-        await engine.dispose()
+    sm = _get_sessionmaker()
+    async with sm() as db:
+        # Force PostgreSQL read-only transaction even when using fallback URL.
+        await db.execute(text("SET TRANSACTION READ ONLY"))
+        return await query_fn(db)
 
 
 @ledger_mcp.tool()
-async def get_account_summary(account_id: str, caller_role: str = "") -> dict[str, Any]:
+async def get_account_summary(account_id: str) -> dict[str, Any]:
     """Return masked summary counts for one account (read-only, static SQL)."""
-    require_admin_role(caller_role)
+    require_admin_role()
     aid = uuid.UUID(account_id)
 
     async def _query(db: AsyncSession) -> dict[str, Any]:
@@ -107,9 +116,9 @@ async def get_account_summary(account_id: str, caller_role: str = "") -> dict[st
 
 
 @ledger_mcp.tool()
-async def get_recent_transactions(account_id: str, limit: int = 12, caller_role: str = "") -> list[dict[str, Any]]:
+async def get_recent_transactions(account_id: str, limit: int = 12) -> list[dict[str, Any]]:
     """Return masked recent transactions for an account (read-only, static SQL)."""
-    require_admin_role(caller_role)
+    require_admin_role()
     aid = uuid.UUID(account_id)
     safe_limit = max(1, min(int(limit), 25))
 
@@ -151,9 +160,9 @@ async def get_recent_transactions(account_id: str, limit: int = 12, caller_role:
 
 
 @ledger_mcp.tool()
-async def check_laundering_loops(account_id: str, caller_role: str = "") -> dict[str, Any]:
+async def check_laundering_loops(account_id: str) -> dict[str, Any]:
     """Check if an account participates in short transfer chains/loops (read-only)."""
-    require_admin_role(caller_role)
+    require_admin_role()
     aid = uuid.UUID(account_id)
 
     async def _query(db: AsyncSession) -> dict[str, Any]:

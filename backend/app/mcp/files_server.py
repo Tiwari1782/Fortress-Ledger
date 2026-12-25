@@ -25,9 +25,9 @@ def _safe_resolve(filename: str) -> Path:
 
 
 @files_mcp.tool()
-def list_policy_files(caller_role: str = "") -> list[str]:
+def list_policy_files() -> list[str]:
     """List readable policy filenames in the single allowlisted folder."""
-    require_admin_role(caller_role)
+    require_admin_role()
     if not POLICY_DIR.exists():
         return []
     return sorted(
@@ -36,9 +36,9 @@ def list_policy_files(caller_role: str = "") -> list[str]:
 
 
 @files_mcp.tool()
-def read_policy_file(filename: str, caller_role: str = "") -> dict[str, Any]:
+def read_policy_file(filename: str) -> dict[str, Any]:
     """Read one policy document strictly inside backend/data/policies/."""
-    require_admin_role(caller_role)
+    require_admin_role()
     path = _safe_resolve(filename)
     return {
         "filename": path.name,
@@ -47,9 +47,9 @@ def read_policy_file(filename: str, caller_role: str = "") -> dict[str, Any]:
 
 
 @files_mcp.tool()
-def ping_policy_index(caller_role: str = "") -> dict[str, Any]:
+def ping_policy_index() -> dict[str, Any]:
     """Check policy folder availability (test tool for zero-code agent discovery)."""
-    require_admin_role(caller_role)
+    require_admin_role()
     count = (
         sum(1 for p in POLICY_DIR.iterdir() if p.is_file() and p.suffix.lower() in ALLOWED_EXTS)
         if POLICY_DIR.exists()

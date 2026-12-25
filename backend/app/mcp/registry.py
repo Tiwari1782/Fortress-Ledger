@@ -7,7 +7,7 @@ from fastmcp import Client
 
 from app.mcp.api_server import api_mcp
 from app.mcp.files_server import files_mcp
-from app.mcp.guards import MCPAccessDenied, require_admin_role, wrap_untrusted_text
+from app.mcp.guards import MCPAccessDenied, session_role_context, wrap_untrusted_text
 from app.mcp.ledger_server import ledger_mcp
 from app.mcp.web_server import web_mcp
 
@@ -17,6 +17,9 @@ SERVERS = {
     "mcp_web": web_mcp,
     "mcp_api": api_mcp,
 }
+
+# Runtime-populated map of tool_name -> server_key to avoid redundant list_tools scans.
+_TOOL_SERVER_CACHE: dict[str, str] = {}
 
 
 def _extract_result_payload(result: Any) -> Any:
@@ -38,10 +41,12 @@ def _extract_result_payload(result: Any) -> Any:
 async def discover_all_tools() -> list[dict[str, Any]]:
     """Discover all MCP tools at runtime over the MCP protocol via Client.list_tools()."""
     discovered: list[dict[str, Any]] = []
+    _TOOL_SERVER_CACHE.clear()
     for server_key, server in SERVERS.items():
         async with Client(server) as client:
             tools = await client.list_tools()
             for t in tools:
+                _TOOL_SERVER_CACHE[t.name] = server_key
                 schema = getattr(t, "input_schema", None) or {}
                 discovered.append(
                     {
@@ -57,23 +62,31 @@ async def discover_all_tools() -> list[dict[str, Any]]:
 async def execute_mcp_tool(
     tool_name: str,
     arguments: dict[str, Any],
-    caller_role: str,
+    authenticated_role: str | None = None,
 ) -> tuple[str, Any, str]:
-    """Discover the owning server at runtime and invoke the tool over MCP protocol.
+    """Invoke an MCP tool over protocol using the verified session role (never tool args).
 
+    Rejects any attempt by a caller or model to pass `caller_role` in `arguments`.
     Returns (server_key, raw_result, wrapped_untrusted_text).
     """
-    require_admin_role(caller_role)
-    owner_key: str | None = None
-    for server_key, server in SERVERS.items():
-        async with Client(server) as client:
-            tools = await client.list_tools()
-            if any(t.name == tool_name for t in tools):
-                owner_key = server_key
-                safe_args = {**arguments, "caller_role": caller_role}
-                result = await client.call_tool(tool_name, safe_args)
-                raw = _extract_result_payload(result)
-                return owner_key, raw, wrap_untrusted_text(f"{owner_key}.{tool_name}", raw)
+    if "caller_role" in (arguments or {}):
+        raise MCPAccessDenied("Blocked: caller_role cannot be supplied as a tool argument.")
 
+    role = (authenticated_role or "").strip().upper()
+    if role != "ADMIN":
+        raise MCPAccessDenied("Access denied: ADMIN role required for investigator MCP tools.")
+
+    owner_key = _TOOL_SERVER_CACHE.get(tool_name)
     if owner_key is None:
+        await discover_all_tools()
+        owner_key = _TOOL_SERVER_CACHE.get(tool_name)
+    if owner_key is None or owner_key not in SERVERS:
         raise MCPAccessDenied(f"Unknown or unapproved MCP tool: {tool_name}")
+
+    server = SERVERS[owner_key]
+    clean_args = dict(arguments or {})
+    with session_role_context(role):
+        async with Client(server) as client:
+            result = await client.call_tool(tool_name, clean_args)
+    raw = _extract_result_payload(result)
+    return owner_key, raw, wrap_untrusted_text(f"{owner_key}.{tool_name}", raw)

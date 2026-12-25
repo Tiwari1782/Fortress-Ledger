@@ -35,10 +35,9 @@ def _block_customer_values(text: str, blocked_values: list[str] | None = None) -
 def search_aml_typology(
     template_key: str,
     blocked_values: list[str] | None = None,
-    caller_role: str = "",
 ) -> dict[str, Any]:
     """Run an approved AML typology query template (never sends customer data)."""
-    require_admin_role(caller_role)
+    require_admin_role()
     _block_customer_values(template_key, blocked_values=blocked_values)
 
     if template_key not in APPROVED_TEMPLATES:

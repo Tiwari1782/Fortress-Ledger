@@ -20,6 +20,12 @@ def main() -> None:
     parser.add_argument("--version", default="v0-stub")
     parser.add_argument("--limit", type=int, default=6)
     parser.add_argument(
+        "--split",
+        choices=["dev", "held_out", "all"],
+        default="dev",
+        help="Dataset split for real evals (disjoint dev vs held_out).",
+    )
+    parser.add_argument(
         "--gate-min-accuracy",
         type=float,
         default=None,
@@ -44,7 +50,7 @@ def main() -> None:
         }
     else:
         printable = asyncio.run(
-            run_real_agent_evals(version=args.version, limit=args.limit)
+            run_real_agent_evals(version=args.version, limit=args.limit, split=args.split)
         )
 
     print(json.dumps(printable, indent=2))

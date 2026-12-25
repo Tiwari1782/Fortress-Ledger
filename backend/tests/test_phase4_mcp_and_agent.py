@@ -1,8 +1,12 @@
-"""Phase 4 verification tests: MCP protocol Client, standalone servers, guards, fallback."""
+"""Phase 4 verification tests: session-bound auth, no caller_role input, guards, fallback, evals."""
 
 import asyncio
+import os
 import sys
-from unittest.mock import patch
+import uuid
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,13 +17,15 @@ from app.core.security import AUTH_COOKIE_NAME, create_access_token
 from app.main import app
 from app.mcp.api_server import validate_allowlisted_get_url
 from app.mcp.files_server import _safe_resolve, files_mcp
-from app.mcp.guards import MCPAccessDenied, wrap_untrusted_text
+from app.mcp.guards import MCPAccessDenied, session_role_context, wrap_untrusted_text
 from app.mcp.registry import discover_all_tools, execute_mcp_tool
 from app.mcp.web_server import _block_customer_values
+from app.services.eval_runner import _classify_failure_cause, split_eval_cases
+from app.services.investigator_agent import run_real_investigation
 from app.services.llm_client import generate_structured_assessment
 
 
-def test_runtime_mcp_protocol_discovery_includes_new_tool():
+def test_runtime_mcp_protocol_discovery_has_no_caller_role_input():
     tools = asyncio.run(discover_all_tools())
     names = {t["name"] for t in tools}
     assert {
@@ -28,52 +34,87 @@ def test_runtime_mcp_protocol_discovery_includes_new_tool():
         "check_laundering_loops",
         "list_policy_files",
         "read_policy_file",
-        "ping_policy_index",  # Test tool discovered with zero changes to agent code!
+        "ping_policy_index",
         "search_aml_typology",
         "fetch_allowlisted_get",
     }.issubset(names)
 
+    for tool in tools:
+        props = (tool.get("input_schema") or {}).get("properties") or {}
+        assert "caller_role" not in props, f"{tool['name']} must not accept caller_role input"
 
-def test_external_mcp_client_denied_without_admin_role():
+
+def test_external_mcp_client_cannot_claim_admin_via_tool_input():
     async def _check():
         async with Client(files_mcp) as client:
-            # No caller_role -> denied by default
+            # No session role and no MCP_SERVER_ROLE env -> denied by default
             with pytest.raises(Exception, match="ADMIN role required"):
                 await client.call_tool("list_policy_files", {})
-            # CUSTOMER role -> denied
-            with pytest.raises(Exception, match="ADMIN role required"):
-                await client.call_tool("list_policy_files", {"caller_role": "CUSTOMER"})
-            # ADMIN role -> succeeds over protocol
-            res = await client.call_tool("ping_policy_index", {"caller_role": "ADMIN"})
-            assert "OK" in str(res)
+            # Attempting to spoof caller_role="ADMIN" in tool input MUST be refused
+            with pytest.raises(Exception):
+                await client.call_tool("list_policy_files", {"caller_role": "ADMIN"})
+
+        # Only verified server-side session context grants ADMIN access
+        with session_role_context("ADMIN"):
+            async with Client(files_mcp) as client:
+                res = await client.call_tool("ping_policy_index", {})
+                assert "OK" in str(res)
 
     asyncio.run(_check())
 
 
-def test_standalone_stdio_mcp_server_protocol():
+def test_standalone_stdio_mcp_server_requires_server_env_config():
+    backend_dir = str(Path(__file__).resolve().parents[1])
+
     async def _check():
-        transport = StdioTransport(
+        # 1) Default standalone process (no MCP_SERVER_ROLE) -> denied even if claiming ADMIN
+        env_no_admin = {k: v for k, v in os.environ.items() if k != "MCP_SERVER_ROLE"}
+        transport_denied = StdioTransport(
             command=sys.executable,
             args=["-m", "app.mcp.files_server"],
+            env=env_no_admin,
+            cwd=backend_dir,
         )
-        async with Client(transport) as client:
+        async with Client(transport_denied) as client:
             tools = await client.list_tools()
-            names = {t.name for t in tools}
-            assert "ping_policy_index" in names
-            assert "list_policy_files" in names
+            assert "ping_policy_index" in {t.name for t in tools}
             with pytest.raises(Exception, match="ADMIN role required"):
                 await client.call_tool("list_policy_files", {})
+            with pytest.raises(Exception):
+                await client.call_tool("list_policy_files", {"caller_role": "ADMIN"})
+
+        # 2) Explicitly configured MCP_SERVER_ROLE=ADMIN in server env -> allowed
+        env_admin = {**env_no_admin, "MCP_SERVER_ROLE": "ADMIN"}
+        transport_admin = StdioTransport(
+            command=sys.executable,
+            args=["-m", "app.mcp.files_server"],
+            env=env_admin,
+            cwd=backend_dir,
+        )
+        async with Client(transport_admin) as client:
+            res = await client.call_tool("ping_policy_index", {})
+            assert "OK" in str(res)
 
     asyncio.run(_check())
 
 
 def test_real_files_mcp_tool_and_path_traversal_blocked():
     server_key, listing, wrapped = asyncio.run(
-        execute_mcp_tool("list_policy_files", {}, caller_role="ADMIN")
+        execute_mcp_tool("list_policy_files", {}, authenticated_role="ADMIN")
     )
     assert server_key == "mcp_files"
     assert "aml_structuring_and_velocity.md" in listing
     assert wrapped.startswith("<untrusted_tool_output")
+
+    # Even with ADMIN session, passing caller_role as a tool argument is rejected
+    with pytest.raises(MCPAccessDenied, match="caller_role"):
+        asyncio.run(
+            execute_mcp_tool(
+                "list_policy_files",
+                {"caller_role": "ADMIN"},
+                authenticated_role="ADMIN",
+            )
+        )
 
     with pytest.raises(MCPAccessDenied):
         _safe_resolve("../.env")
@@ -92,7 +133,11 @@ def test_web_search_blocks_pii_and_defaults_disabled():
         _block_customer_values("acme corp secret", blocked_values=["acme corp"])
 
     server_key, out, _ = asyncio.run(
-        execute_mcp_tool("search_aml_typology", {"template_key": "structuring"}, caller_role="ADMIN")
+        execute_mcp_tool(
+            "search_aml_typology",
+            {"template_key": "structuring"},
+            authenticated_role="ADMIN",
+        )
     )
     assert server_key == "mcp_web"
     assert out["enabled"] is False
@@ -111,7 +156,7 @@ def test_api_mcp_blocks_non_get_ssrf_and_unlisted_hosts():
 
 def test_mcp_enforces_admin_role_in_code():
     with pytest.raises(MCPAccessDenied):
-        asyncio.run(execute_mcp_tool("list_policy_files", {}, caller_role="CUSTOMER"))
+        asyncio.run(execute_mcp_tool("list_policy_files", {}, authenticated_role="CUSTOMER"))
 
     client = TestClient(app)
     assert client.get("/api/admin/ai/tools").status_code == 401
@@ -120,11 +165,11 @@ def test_mcp_enforces_admin_role_in_code():
     assert client.get("/api/admin/ai/tools").status_code == 403
 
 
-def test_gemini_to_groq_fallback_uses_current_defaults():
+def test_gemini_to_groq_fallback_uses_fast_defaults():
     fallback_seen = []
 
     def fake_gemini(_prompt, model, _key):
-        assert model == "gemini-3.5-flash"
+        assert model == "gemini-2.5-flash"
         raise RuntimeError("429 ResourceExhausted: free tier quota hit")
 
     def fake_groq(_prompt, model, _key):
@@ -152,6 +197,84 @@ def test_gemini_to_groq_fallback_uses_current_defaults():
         assert res["data"]["risk_level"] == "HIGH"
         assert len(fallback_seen) == 1
         assert "429" in fallback_seen[0][2]
+
+
+def test_timed_out_run_is_incomplete_with_no_verdict_or_proposal():
+    fake_acct = SimpleNamespace(id=uuid.uuid4(), account_no="FL1000000099")
+    fake_db = MagicMock()
+    fake_db.scalar = AsyncMock(return_value=fake_acct)
+    fake_db.commit = AsyncMock()
+    fake_db.flush = AsyncMock()
+    added = []
+    fake_db.add = lambda obj: added.append(obj)
+
+    fake_settings = SimpleNamespace(
+        agent_max_steps=4,
+        agent_max_tool_calls=4,
+        agent_timeout_seconds=10,
+        llm_model="gemini-2.5-flash",
+    )
+
+    state = {"offset": 0.0}
+    real_monotonic = __import__("time").monotonic
+
+    def fake_monotonic() -> float:
+        return real_monotonic() + state["offset"]
+
+    async def fake_discover():
+        state["offset"] = 999.0
+        return []
+
+    mock_llm = MagicMock(side_effect=AssertionError("LLM must not be called after timeout"))
+
+    with (
+        patch("app.services.investigator_agent.get_settings", return_value=fake_settings),
+        patch("app.services.investigator_agent.discover_all_tools", side_effect=fake_discover),
+        patch("app.services.investigator_agent.ws_manager.emit_to_admins", new=AsyncMock()),
+        patch("app.services.investigator_agent.time.monotonic", side_effect=fake_monotonic),
+        patch("app.services.investigator_agent.generate_structured_assessment", mock_llm),
+    ):
+        res = asyncio.run(
+            run_real_investigation(
+                db=fake_db,
+                account_id_str=str(fake_acct.id),
+                requested_by="test-admin",
+                caller_role="ADMIN",
+            )
+        )
+
+    assert res["status"] == "INCOMPLETE"
+    assert res["risk_level"] == "INCOMPLETE"
+    assert res["verdict"] is None
+    assert res["proposed_action_id"] is None
+    assert res["failure_cause"] == "timeout"
+    # Verify NO ProposedAction object was added to DB
+    assert not any(type(obj).__name__ == "ProposedAction" for obj in added)
+
+
+def test_eval_split_disjoint_and_failure_cause_classifier():
+    sample = [
+        {"case_id": f"S-{i}", "typology": "STRUCTURING", "expected_risk": "HIGH"}
+        for i in range(6)
+    ] + [
+        {"case_id": f"R-{i}", "typology": "LAUNDERING_RING", "expected_risk": "HIGH"}
+        for i in range(4)
+    ]
+    dev = split_eval_cases(sample, "dev")
+    held = split_eval_cases(sample, "held_out")
+    assert dev and held
+    assert {c["case_id"] for c in dev}.isdisjoint({c["case_id"] for c in held})
+    assert len(dev) + len(held) == len(sample)
+
+    assert _classify_failure_cause({"failure_cause": "timeout", "tools_called": ["a"]}) == "timeout"
+    assert _classify_failure_cause({"failure_cause": "rate_limit", "tools_called": []}) == "rate_limit"
+    assert _classify_failure_cause({"failure_cause": None, "tools_called": [], "summary": ""}) == "missing_data"
+    assert (
+        _classify_failure_cause(
+            {"failure_cause": None, "tools_called": ["get_account_summary"], "summary": "ok"}
+        )
+        == "wrong_reasoning"
+    )
 
 
 def test_untrusted_text_wrapper():
